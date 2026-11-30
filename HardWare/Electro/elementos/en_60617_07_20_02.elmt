@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definition type="element" link_type="simple" hotspot_x="44" hotspot_y="34" width="50" height="70" version="0.70">
+    <uuid uuid="{45d1c39b-c0ed-4f8b-8377-428a71e2daa2}" />
+    <names>
+        <name lang="de">näherungsempfindlicher Schalter, (Schließer)</name>
+        <name lang="fr">Dispositif sensible à une proximité avec contact
+à fermeture</name>
+        <name lang="cs">Přibližovací spínač, zapínací kontakt</name>
+        <name lang="en">Proximity switch</name>
+    </names>
+    <informations>Author: The QElectroTech team
+License: see http://qelectrotech.org/wiki/doc/elements_license</informations>
+    <description>
+        <input tagg="label" x="5" y="25" size="9" text="_" rotate="true" />
+        <line end1="none" end2="none" antialias="false" y1="-30" y2="-10" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="0" length1="1.5" length2="1.5" x2="0" />
+        <line end1="none" end2="none" antialias="false" y1="10" y2="-10" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="0" length1="1.5" length2="1.5" x2="-5" />
+        <line end1="none" end2="none" antialias="false" y1="30" y2="10" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="0" length1="1.5" length2="1.5" x2="0" />
+        <line end1="none" end2="none" antialias="false" y1="0" y2="0" style="line-style:dashed;line-weight:normal;filling:none;color:black" x1="-20" length1="1.5" length2="1.5" x2="-3" />
+        <polygon closed="false" antialias="false" y1="-10" y2="0" y3="10" style="line-style:normal;line-weight:normal;filling:none;color:black" y4="0" x1="-30" y5="-10" x2="-40" x3="-30" x4="-20" x5="-30" />
+        <line end1="none" end2="none" antialias="false" y1="-6" y2="6" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-34" length1="1.5" length2="1.5" x2="-34" />
+        <line end1="none" end2="none" antialias="false" y1="-6" y2="6" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-26" length1="1.5" length2="1.5" x2="-26" />
+        <terminal x="0" y="30" orientation="s" />
+        <terminal x="0" y="-30" orientation="n" />
+    </description>
+</definition>
+                            

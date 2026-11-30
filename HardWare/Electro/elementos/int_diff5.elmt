@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definition type="element" link_type="master" hotspot_x="56" hotspot_y="50" width="70" height="110" version="0.100.0">
+    <uuid uuid="{d268e059-e058-4d4f-abe2-a1e59ff59cbb}" />
+    <names>
+        <name lang="it">Int. magneto-termico diff. 1P+N</name>
+        <name lang="fr">Disjoncteur differentiel 1P+N</name>
+        <name lang="hu">Differenciál-védőkapcsoló 1P+N termikus és zárlatvédelemmel</name>
+        <name lang="pl">Wyłącznik z wbudowanym modułem różnicowoprądowym</name>
+        <name lang="cs">Jističochránič 2P</name>
+        <name lang="es">Disyuntor termico magnetico en polo con dispositivo diferencial P+N</name>
+    </names>
+    <kindInformations>
+        <kindInformation name="type">protection</kindInformation>
+    </kindInformations>
+    <elementInformations />
+    <informations />
+    <description>
+        <line end1="none" end2="none" antialias="false" y1="28" y2="28" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-29.6203" length1="1.5" length2="1.5" x2="10" />
+        <polygon x6="0" x7="-7" closed="false" antialias="true" y1="14" y2="10" y3="10" style="line-style:normal;line-weight:normal;filling:none;color:black" y4="4" x1="0" y5="4" x2="0" x3="5" y6="-6" y7="-25" x4="5" x5="0" />
+        <text x="4" y="-40" rotation="0" font="Sans Serif,4,-1,5,50,0,0,0,0,0" color="#000000" text="1" />
+        <text x="4" y="53" rotation="0" font="Sans Serif,4,-1,5,50,0,0,0,0,0" color="#000000" text="2" />
+        <text x="-16" y="53" rotation="0" font="Sans Serif,4,-1,5,50,0,0,0,0,0" color="#000000" text="N" />
+        <text x="-4" y="25" rotation="0" font="Sans Serif,9,-1,5,50,0,0,0,0,0" color="#000000" text="I&gt;" />
+        <line end1="none" end2="none" antialias="false" y1="-29" y2="-25" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-18" length1="1.5" length2="1.5" x2="-22" />
+        <line end1="none" end2="none" antialias="false" y1="-29" y2="-25" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-22" length1="1.5" length2="1.5" x2="-18" />
+        <line end1="none" end2="none" antialias="false" y1="-29" y2="-25" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="2" length1="1.5" length2="1.5" x2="-2" />
+        <line end1="none" end2="none" antialias="false" y1="-29" y2="-25" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-2" length1="1.5" length2="1.5" x2="2" />
+        <dynamic_text Halignment="AlignLeft" frame="false" x="25" y="-11.5" rotation="0" z="11" font="Sans Serif,8,-1,5,50,0,0,0,0,0" text_width="-1" uuid="{924adcb5-9a90-4238-8eba-9bac20ea4168}" keep_visual_rotation="false" text_from="ElementInfo" Valignment="AlignTop">
+            <text />
+            <info_name>label</info_name>
+        </dynamic_text>
+        <line end1="none" end2="none" antialias="false" y1="14" y2="14" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-10" length1="1.5" length2="1.5" x2="10" />
+        <line end1="none" end2="none" antialias="false" y1="0" y2="28" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="10" length1="1.5" length2="1.5" x2="10" />
+        <line end1="none" end2="none" antialias="false" y1="54" y2="43" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-20" length1="1.5" length2="1.5" x2="-20" />
+        <line end1="none" end2="none" antialias="false" y1="54" y2="43" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="0" length1="1.5" length2="1.5" x2="0" />
+        <text x="-16" y="-40" rotation="0" font="Sans Serif,4,-1,5,50,0,0,0,0,0" color="#000000" text="N" />
+        <polygon x6="-20" x7="-27" closed="false" antialias="true" y1="28" y2="10" y3="10" style="line-style:normal;line-weight:normal;filling:none;color:black" y4="4" x1="-20" y5="4" x2="-20" x3="-20" y6="-6" y7="-25" x4="-20" x5="-20" />
+        <line end1="none" end2="none" antialias="false" y1="-27" y2="-40" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-20" length1="1.5" length2="1.5" x2="-20" />
+        <line end1="none" end2="none" antialias="false" y1="-27" y2="-40" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="0" length1="1.5" length2="1.5" x2="0" />
+        <rect ry="0" x="-46" y="-22" antialias="false" style="line-style:normal;line-weight:thin;filling:none;color:black" width="12" height="12" rx="0" />
+        <line end1="none" end2="none" antialias="false" y1="-16" y2="-16" style="line-style:normal;line-weight:thin;filling:none;color:black" x1="-34" length1="1.5" length2="1.5" x2="-53" />
+        <line end1="none" end2="none" antialias="false" y1="-20" y2="-12" style="line-style:normal;line-weight:thin;filling:none;color:black" x1="-53" length1="1.5" length2="1.5" x2="-53" />
+        <line end1="none" end2="none" antialias="false" y1="-10" y2="-22" style="line-style:normal;line-weight:thin;filling:none;color:black" x1="-40" length1="1.5" length2="1.5" x2="-40" />
+        <line end1="none" end2="none" antialias="false" y1="-16" y2="-16" style="line-style:dashed;line-weight:thin;filling:none;color:black" x1="-33.5883" length1="1.5" length2="1.5" x2="-3" />
+        <polygon closed="false" antialias="false" y1="21" y2="21" y3="-10" style="line-style:dashed;line-weight:thin;filling:none;color:black" x1="-10" x2="-40" x3="-40" />
+        <line end1="none" end2="none" antialias="false" y1="7" y2="7" style="line-style:dashed;line-weight:thin;filling:none;color:black" x1="-10" length1="1.5" length2="1.5" x2="-40" />
+        <text x="-16" y="40" rotation="0" font="Sans Serif,9,-1,5,50,0,0,0,0,0" color="#000000" text="ID" />
+        <dynamic_text Halignment="AlignLeft" frame="false" x="25" y="23" rotation="0" z="28" font="Sans Serif,8,-1,5,50,0,0,0,0,0" text_width="-1" uuid="{d3de347d-1132-429e-819a-93f8996b4c52}" keep_visual_rotation="false" text_from="ElementInfo" Valignment="AlignTop">
+            <text />
+            <info_name>label</info_name>
+        </dynamic_text>
+        <polygon x6="-10" x7="-10" x8="10" closed="false" y1="0" y2="0" y3="42" y4="42" y5="28" y6="28" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-10" y7="0" antialias="false" x2="10" y8="0" x3="10" x4="-30" x5="-30" />
+        <terminal type="Generic" x="-20" y="-40" name="" uuid="{22c6a76b-baf8-469f-b8cf-e0e108c27965}" orientation="n" />
+        <terminal type="Generic" x="0" y="-40" name="" uuid="{ea20e6fb-ff45-4e84-a4ea-318b1d27b0b9}" orientation="n" />
+        <terminal type="Generic" x="0" y="54" name="" uuid="{7736d82b-2a25-4e9f-b351-3fa15cb14cea}" orientation="s" />
+        <terminal type="Generic" x="-20" y="54" name="" uuid="{377c9a46-0d46-41dc-b023-90ad49e710c8}" orientation="s" />
+    </description>
+</definition>
+                            

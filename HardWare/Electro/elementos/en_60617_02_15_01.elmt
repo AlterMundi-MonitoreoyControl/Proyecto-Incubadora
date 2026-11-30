@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definition type="element" link_type="simple" hotspot_x="15" hotspot_y="21" width="30" height="40" version="0.70">
+    <uuid uuid="{05398aed-e651-4aa6-a8b7-7f2d2bc3e955}" />
+    <names>
+        <name lang="fr">Terre, symbole général</name>
+        <name lang="es">Tierra ó neutro, simbolo general</name>
+        <name lang="de">Erde</name>
+        <name lang="en">Earth or ground, general symbol</name>
+        <name lang="cs">Uzemnění, všeobecná značka</name>
+    </names>
+    <informations>Author: The QElectroTech team
+License: see http://qelectrotech.org/wiki/doc/elements_license</informations>
+    <description>
+        <input tagg="label" x="35" y="25" size="9" text="_" rotate="true" />
+        <line end1="none" end2="none" antialias="false" y1="0" y2="0" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-10" length1="1.5" length2="1.5" x2="10" />
+        <line end1="none" end2="none" antialias="false" y1="-15" y2="0" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="0" length1="1.5" length2="1.5" x2="0" />
+        <line end1="none" end2="none" antialias="false" y1="5" y2="5" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-7" length1="1.5" length2="1.5" x2="7" />
+        <line end1="none" end2="none" antialias="false" y1="10" y2="10" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="-4" length1="1.5" length2="1.5" x2="4" />
+        <line end1="none" end2="none" antialias="false" y1="15" y2="15" style="line-style:normal;line-weight:normal;filling:none;color:black" x1="0.5" length1="1.5" length2="1.5" x2="-0.5" />
+        <terminal x="0" y="-15" orientation="n" />
+    </description>
+</definition>
+                            
