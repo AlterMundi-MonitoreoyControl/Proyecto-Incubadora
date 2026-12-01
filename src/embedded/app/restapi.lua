@@ -134,7 +134,7 @@ function restapi.wifi_scan_get(req)
 		body = response_json
 	}
 end
-function restapi.do_rotation(req)
+function restapi.do_actuation(req)
 	local can_proceed, error_message = restapi.forced_delay()
     if not can_proceed then
         return { 
@@ -149,6 +149,10 @@ function restapi.do_rotation(req)
 			restapi.incubator.do_rotate_up()
 		elseif rotation.move == "down" then
 			restapi.incubator.do_rotate_down()
+		elseif rotation.move == "pump" then
+			restapi.incubator.do_pump()
+			response_data.message="success"
+			return { status = "201", type = "application/json", body = sjson.encode(response_data) }
 		else
 			response_data.message="error"
 			return { status = "400", type = "application/json", body = sjson.encode(response_data) }
@@ -191,7 +195,9 @@ function restapi.init_module(incubator_object,configurator_object)
 	httpd.dynamic(httpd.POST, "/config", restapi.change_config_file)
 	httpd.dynamic(httpd.GET, "/actual", restapi.actual_ht)
 	httpd.dynamic(httpd.GET, "/wifi", restapi.wifi_scan_get)
-	httpd.dynamic(httpd.POST, "/rotation", restapi.do_rotation)
+	httpd.dynamic(httpd.POST, "/actuation", restapi.do_actuation)
+	-- alias por compatibilidad con versiones anteriores de la app
+	httpd.dynamic(httpd.POST, "/rotation", restapi.do_actuation)
 
 end
 

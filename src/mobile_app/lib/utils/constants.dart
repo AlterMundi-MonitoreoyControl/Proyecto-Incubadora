@@ -1,5 +1,7 @@
 class ApiConstants {
   static String baseUrl = 'http://192.168.16.10';
+  static String actuationEndPoint = '/actuation';
+  // Endpoint anterior, usado si el firmware todavía no tiene /actuation
   static String rotationEndPoint = '/rotation';
   static String actualEndPoint = '/actual';
   static String wifiEndPoint = '/wifi';
