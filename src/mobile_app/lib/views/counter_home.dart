@@ -113,142 +113,172 @@ class _CHomeState extends State<CHome> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            SizedBox(
-              width: 200,
-              child: ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    if (_bandejaSelectedIndexList[0] == 0) {
-                      _showRedDialog(0);
-                    } else {
-                      _bandejaSelectedIndexList[0] = 0;
-                      _showGreenDialog(0);
-                      _bandejaTimestamps[0] = DateTime.now().millisecondsSinceEpoch;
-                      int? newTrayOneDate = _bandejaTimestamps[0];
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 200,
+                  child: ElevatedButton(
+                    onPressed: () {
                       setState(() {
-                        _configModel?.trayOneDate = newTrayOneDate!;
+                        if (_bandejaSelectedIndexList[0] == 0) {
+                          _showRedDialog(0);
+                        } else {
+                          _bandejaSelectedIndexList[0] = 0;
+                          _showGreenDialog(0);
+                          _bandejaTimestamps[0] = DateTime.now().millisecondsSinceEpoch;
+                          int? newTrayOneDate = _bandejaTimestamps[0];
+                          setState(() {
+                            _configModel?.trayOneDate = newTrayOneDate!;
+                          });
+                          ApiService().updateConfig({
+                            'incubator_name': _configModel?.incubatorName,
+                            'hash': _configModel?.hash,
+                            'incubation_period': _configModel?.incubationPeriod,
+                            'max_temperature': _configModel?.maxTemperature,
+                            'min_temperature': _configModel?.minTemperature,
+                            'max_hum': _configModel?.maxHum,
+                            'min_hum': _configModel?.minHum,
+                            'passwd': _configModel?.passwd,
+                            'rotation_duration': _configModel?.rotationDuration,
+                            'rotation_period': _configModel?.rotationPeriod,
+                            'ssid': _configModel?.ssid,
+                            'tray_one_date': newTrayOneDate,
+                            'tray_three_date': _configModel?.trayThreeDate,
+                            'tray_two_date': _configModel?.trayTwoDate
+                          });
+                        }
                       });
-                      ApiService().updateConfig({
-                        'incubator_name': _configModel?.incubatorName,
-                        'hash': _configModel?.hash,
-                        'incubation_period': _configModel?.incubationPeriod,
-                        'max_temperature': _configModel?.maxTemperature,
-                        'min_temperature': _configModel?.minTemperature,
-                        'max_hum': _configModel?.maxHum,
-                        'min_hum': _configModel?.minHum,
-                        'passwd': _configModel?.passwd,
-                        'rotation_duration': _configModel?.rotationDuration,
-                        'rotation_period': _configModel?.rotationPeriod,
-                        'ssid': _configModel?.ssid,
-                        'tray_one_date': newTrayOneDate,
-                        'tray_three_date': _configModel?.trayThreeDate,
-                        'tray_two_date': _configModel?.trayTwoDate
-                      });
-                    }
-                  });
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _bandejaSelectedIndexList[0] == 1
-                      ? const Color.fromARGB(255, 138, 201, 140)
-                      : const Color.fromARGB(255, 179, 65, 65),
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _bandejaSelectedIndexList[0] == 1
+                          ? const Color.fromARGB(255, 138, 201, 140)
+                          : const Color.fromARGB(255, 179, 65, 65),
+                    ),
+                    child: const Text(
+                      'BANDEJA 1',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
                 ),
-                child: const Text(
-                  'BANDEJA 1',
-                  style: TextStyle(color: Colors.white),
+                IconButton(
+                  icon: const Icon(Icons.edit, color: Colors.white),
+                  tooltip: 'Editar fecha de carga',
+                  onPressed: () => _editTrayDate(0),
                 ),
-              ),
+              ],
             ),
             const SizedBox(height: 20),
-            SizedBox(
-              width: 200,
-              child: ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    if (_bandejaSelectedIndexList[1] == 0) {
-                      _showRedDialog(1);
-                    } else {
-                      _bandejaSelectedIndexList[1] = 0;
-                      _showGreenDialog(1);
-                      _bandejaTimestamps[1] = DateTime.now().millisecondsSinceEpoch;
-                      int? newTrayTwoDate = _bandejaTimestamps[1];
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 200,
+                  child: ElevatedButton(
+                    onPressed: () {
                       setState(() {
-                        _configModel?.trayTwoDate = newTrayTwoDate!;
+                        if (_bandejaSelectedIndexList[1] == 0) {
+                          _showRedDialog(1);
+                        } else {
+                          _bandejaSelectedIndexList[1] = 0;
+                          _showGreenDialog(1);
+                          _bandejaTimestamps[1] = DateTime.now().millisecondsSinceEpoch;
+                          int? newTrayTwoDate = _bandejaTimestamps[1];
+                          setState(() {
+                            _configModel?.trayTwoDate = newTrayTwoDate!;
+                          });
+                          ApiService().updateConfig({
+                            'incubator_name': _configModel?.incubatorName,
+                            'hash': _configModel?.hash,
+                            'incubation_period': _configModel?.incubationPeriod,
+                            'max_temperature': _configModel?.maxTemperature,
+                            'min_temperature': _configModel?.minTemperature,
+                            'max_hum': _configModel?.maxHum,
+                            'min_hum': _configModel?.minHum,
+                            'passwd': _configModel?.passwd,
+                            'rotation_duration': _configModel?.rotationDuration,
+                            'rotation_period': _configModel?.rotationPeriod,
+                            'ssid': _configModel?.ssid,
+                            'tray_one_date': _configModel?.trayOneDate,
+                            'tray_three_date': _configModel?.trayThreeDate,
+                            'tray_two_date': newTrayTwoDate
+                          });
+                        }
                       });
-                      ApiService().updateConfig({
-                        'incubator_name': _configModel?.incubatorName,
-                        'hash': _configModel?.hash,
-                        'incubation_period': _configModel?.incubationPeriod,
-                        'max_temperature': _configModel?.maxTemperature,
-                        'min_temperature': _configModel?.minTemperature,
-                        'max_hum': _configModel?.maxHum,
-                        'min_hum': _configModel?.minHum,
-                        'passwd': _configModel?.passwd,
-                        'rotation_duration': _configModel?.rotationDuration,
-                        'rotation_period': _configModel?.rotationPeriod,
-                        'ssid': _configModel?.ssid,
-                        'tray_one_date': _configModel?.trayOneDate,
-                        'tray_three_date': _configModel?.trayThreeDate,
-                        'tray_two_date': newTrayTwoDate
-                      });
-                    }
-                  });
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _bandejaSelectedIndexList[1] == 1
-                      ? const Color.fromARGB(255, 138, 201, 140)
-                      : const Color.fromARGB(255, 179, 65, 65),
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _bandejaSelectedIndexList[1] == 1
+                          ? const Color.fromARGB(255, 138, 201, 140)
+                          : const Color.fromARGB(255, 179, 65, 65),
+                    ),
+                    child: const Text(
+                      'BANDEJA 2',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
                 ),
-                child: const Text(
-                  'BANDEJA 2',
-                  style: TextStyle(color: Colors.white),
+                IconButton(
+                  icon: const Icon(Icons.edit, color: Colors.white),
+                  tooltip: 'Editar fecha de carga',
+                  onPressed: () => _editTrayDate(1),
                 ),
-              ),
+              ],
             ),
             const SizedBox(height: 20),
-            SizedBox(
-              width: 200,
-              child: ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    if (_bandejaSelectedIndexList[2] == 0) {
-                      _showRedDialog(2);
-                    } else {
-                      _bandejaSelectedIndexList[2] = 0;
-                      _showGreenDialog(2);
-                      _bandejaTimestamps[2] = DateTime.now().millisecondsSinceEpoch;
-                      int? newTrayThreeDate = _bandejaTimestamps[2];
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 200,
+                  child: ElevatedButton(
+                    onPressed: () {
                       setState(() {
-                        _configModel?.trayThreeDate = newTrayThreeDate!;
+                        if (_bandejaSelectedIndexList[2] == 0) {
+                          _showRedDialog(2);
+                        } else {
+                          _bandejaSelectedIndexList[2] = 0;
+                          _showGreenDialog(2);
+                          _bandejaTimestamps[2] = DateTime.now().millisecondsSinceEpoch;
+                          int? newTrayThreeDate = _bandejaTimestamps[2];
+                          setState(() {
+                            _configModel?.trayThreeDate = newTrayThreeDate!;
+                          });
+                          ApiService().updateConfig({
+                            'incubator_name': _configModel?.incubatorName,
+                            'hash': _configModel?.hash,
+                            'incubation_period': _configModel?.incubationPeriod,
+                            'max_temperature': _configModel?.maxTemperature,
+                            'min_temperature': _configModel?.minTemperature,
+                            'max_hum': _configModel?.maxHum,
+                            'min_hum': _configModel?.minHum,
+                            'passwd': _configModel?.passwd,
+                            'rotation_duration': _configModel?.rotationDuration,
+                            'rotation_period': _configModel?.rotationPeriod,
+                            'ssid': _configModel?.ssid,
+                            'tray_one_date': _configModel?.trayOneDate,
+                            'tray_three_date': newTrayThreeDate,
+                            'tray_two_date': _configModel?.trayTwoDate
+                          });
+                        }
                       });
-                      ApiService().updateConfig({
-                        'incubator_name': _configModel?.incubatorName,
-                        'hash': _configModel?.hash,
-                        'incubation_period': _configModel?.incubationPeriod,
-                        'max_temperature': _configModel?.maxTemperature,
-                        'min_temperature': _configModel?.minTemperature,
-                        'max_hum': _configModel?.maxHum,
-                        'min_hum': _configModel?.minHum,
-                        'passwd': _configModel?.passwd,
-                        'rotation_duration': _configModel?.rotationDuration,
-                        'rotation_period': _configModel?.rotationPeriod,
-                        'ssid': _configModel?.ssid,
-                        'tray_one_date': _configModel?.trayOneDate,
-                        'tray_three_date': newTrayThreeDate,
-                        'tray_two_date': _configModel?.trayTwoDate
-                      });
-                    }
-                  });
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _bandejaSelectedIndexList[2] == 1
-                      ? const Color.fromARGB(255, 138, 201, 140)
-                      : const Color.fromARGB(255, 179, 65, 65),
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _bandejaSelectedIndexList[2] == 1
+                          ? const Color.fromARGB(255, 138, 201, 140)
+                          : const Color.fromARGB(255, 179, 65, 65),
+                    ),
+                    child: const Text(
+                      'BANDEJA 3',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
                 ),
-                child: const Text(
-                  'BANDEJA 3',
-                  style: TextStyle(color: Colors.white),
+                IconButton(
+                  icon: const Icon(Icons.edit, color: Colors.white),
+                  tooltip: 'Editar fecha de carga',
+                  onPressed: () => _editTrayDate(2),
                 ),
-              ),
+              ],
             ),
           ],
         ),
@@ -322,6 +352,34 @@ class _CHomeState extends State<CHome> {
           context, MaterialPageRoute(builder: (context) => GHome()));
       break;
     }
+  }
+
+  Future<void> _editTrayDate(int index) async {
+    final now = DateTime.now();
+    final current = [
+      _configModel!.trayOneDate,
+      _configModel!.trayTwoDate,
+      _configModel!.trayThreeDate
+    ][index];
+    final picked = await showDatePicker(
+      context: context,
+      initialDate:
+          current > 0 ? DateTime.fromMillisecondsSinceEpoch(current) : now,
+      firstDate: now.subtract(const Duration(days: 30)),
+      lastDate: now,
+      helpText: 'Fecha de carga de la bandeja ${index + 1}',
+    );
+    if (picked == null || !mounted) return;
+    // Hora de carga fija a las 12:00 del día elegido
+    final ms = DateTime(picked.year, picked.month, picked.day, 12)
+        .millisecondsSinceEpoch;
+    setState(() {
+      if (index == 0) _configModel!.trayOneDate = ms;
+      if (index == 1) _configModel!.trayTwoDate = ms;
+      if (index == 2) _configModel!.trayThreeDate = ms;
+      _bandejaSelectedIndexList[index] = 0; // queda "en ciclo" (rojo)
+    });
+    ApiService().updateConfig(_configModel!.toJson());
   }
 
   void _showGreenDialog(int index) {
