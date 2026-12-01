@@ -10,9 +10,21 @@ on:
         required: false
         default: 'false'
         type: boolean
+  # En PRs que tocan la app: compila el APK del PR (sin publicar nada)
+  # y lo deja como artifact del run.
+  pull_request:
+    paths:
+      - 'src/mobile_app/**'
+      - '.github/workflows/Buid_all_apk.yml'
 
 permissions:
   contents: write
+
+# En PRs, un push nuevo cancela el build anterior del mismo PR.
+# Fuera de PRs el grupo es único por run, así que nunca se cancela nada.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   # -------------------------------------------------------------------
@@ -30,8 +42,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ github.event.inputs.force || 'false' }}
           REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
+
+          # Pull request: solo se compila el código del PR.
+          if [ "$EVENT" = "pull_request" ]; then
+            MATRIX="[{\"ref\":\"pr${PR_NUMBER}\",\"kind\":\"pr\"}]"
+            echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+            echo "count=1" >> "$GITHUB_OUTPUT"
+            echo "PR #$PR_NUMBER — matriz: $MATRIX"
+            exit 0
+          fi
 
           TAGS_RAW="$(gh api "repos/$REPO/tags" --paginate --jq '.[].name' 2>/dev/null || true)"
 
@@ -113,7 +136,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository }}
-          ref: ${{ matrix.kind == 'tag' && format('refs/tags/{0}', matrix.ref) || matrix.ref }}
+          ref: ${{ matrix.kind == 'pr' && github.sha || (matrix.kind == 'tag' && format('refs/tags/{0}', matrix.ref) || matrix.ref) }}
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 1
 
