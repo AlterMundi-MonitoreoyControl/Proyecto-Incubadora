@@ -113,7 +113,7 @@ class _CHomeState extends State<CHome> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Row(
+            _buildTrayGroup(0, Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 SizedBox(
@@ -167,9 +167,9 @@ class _CHomeState extends State<CHome> {
                   onPressed: () => _editTrayDate(0),
                 ),
               ],
-            ),
-            const SizedBox(height: 20),
-            Row(
+            )),
+            _traySeparator(),
+            _buildTrayGroup(1, Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 SizedBox(
@@ -223,9 +223,9 @@ class _CHomeState extends State<CHome> {
                   onPressed: () => _editTrayDate(1),
                 ),
               ],
-            ),
-            const SizedBox(height: 20),
-            Row(
+            )),
+            _traySeparator(),
+            _buildTrayGroup(2, Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 SizedBox(
@@ -279,12 +279,48 @@ class _CHomeState extends State<CHome> {
                   onPressed: () => _editTrayDate(2),
                 ),
               ],
-            ),
+            )),
           ],
         ),
       ),
       bottomNavigationBar: _buildNavigationBar(),
     );
+  }
+
+  /// Grupo de una bandeja: fecha/hora de carga (si hay) arriba de los botones.
+  Widget _buildTrayGroup(int index, Widget buttons) {
+    final date = [
+      _configModel?.trayOneDate,
+      _configModel?.trayTwoDate,
+      _configModel?.trayThreeDate
+    ][index];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (date != null && date > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Cargada: ${_formatTrayDate(date)}',
+              style: GoogleFonts.questrial(color: Colors.white, fontSize: 16),
+            ),
+          ),
+        buttons,
+      ],
+    );
+  }
+
+  Widget _traySeparator() {
+    return const SizedBox(
+      width: 280,
+      child: Divider(color: Colors.white38, thickness: 1, height: 40),
+    );
+  }
+
+  String _formatTrayDate(int ms) {
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
   }
 
   Widget _buildNavigationBar() {
