@@ -20,6 +20,19 @@ class Config {
   String? passwd;
   String? ssid;
 
+  /// Estadísticas del lote en curso: trayStats[bandeja 0..2][stat 0..2],
+  /// stat = colocados, descartados (ovoscopio), nacidos vivos. -1 = sin dato.
+  List<List<int>> trayStats;
+
+  static const trayNames = ['one', 'two', 'three'];
+  static const statNames = ['colocados', 'descartados', 'nacidos'];
+  static String trayDateKey(int tray) => 'tray_${trayNames[tray]}_date';
+  static String trayStatKey(int tray, int stat) =>
+      'tray_${trayNames[tray]}_${statNames[stat]}';
+
+  int trayDate(int tray) => [trayOneDate, trayTwoDate, trayThreeDate][tray];
+  int trayStat(int tray, int stat) => trayStats[tray][stat];
+
   Config({
     required this.hash,
     required this.minTemperature,
@@ -35,7 +48,8 @@ class Config {
     required this.incubationPeriod,
     this.passwd,
     this.ssid,
-  });
+    List<List<int>>? trayStats,
+  }) : trayStats = trayStats ?? List.generate(3, (_) => [-1, -1, -1]);
 
   factory Config.fromJson(Map<String, dynamic> json) => Config(
         hash: json["hash"],
@@ -57,6 +71,10 @@ class Config {
             json["incubation_period"] ?? 0, // fallback to 0 if null
         passwd: json["passwd"] ?? "", // fallback to an empty string if null
         ssid: json["ssid"] ?? "", // fallback to an empty string if null
+        trayStats: List.generate(
+            3,
+            (t) => List.generate(
+                3, (s) => (json[trayStatKey(t, s)] as num?)?.toInt() ?? -1)),
       );
 
   Map<String, dynamic> toJson() => {
@@ -74,5 +92,7 @@ class Config {
         "incubation_period": incubationPeriod,
         "passwd": passwd,
         "ssid": ssid,
+        for (var t = 0; t < 3; t++)
+          for (var s = 0; s < 3; s++) trayStatKey(t, s): trayStats[t][s],
       };
 }

@@ -43,6 +43,25 @@ configurator.DEFAULTS = {
 }
 
 -------------------------------------------------------------------------------------
+-- Estadísticas del lote en curso de cada bandeja: huevos colocados (día 0),
+-- descartados por ovoscopio (día 18) y nacidos vivos (día ~21). -1 = sin dato.
+-- La app las envía a Influx; acá solo se guardan para que todos los celus vean lo mismo.
+-------------------------------------------------------------------------------------
+configurator.TRAY_STATS = {}
+for _, tray in ipairs({ "one", "two", "three" }) do
+  for _, stat in ipairs({ "colocados", "descartados", "nacidos" }) do
+    local key = "tray_" .. tray .. "_" .. stat
+    configurator.TRAY_STATS[key] = true
+    configurator.DEFAULTS[key] = -1
+  end
+end
+
+local function valid_tray_stat(value)
+  local n = tonumber(value)
+  return n ~= nil and n >= -1 and n == math.floor(n) and n < 100000
+end
+
+-------------------------------------------------------------------------------------
 -- Migraciones: cada una cambia valores por defecto. Solo pisa el valor guardado si
 -- sigue siendo el default anterior, es decir, si el usuario no lo cambió.
 -- Para cambiar un default: actualizarlo en DEFAULTS y agregar una migración al final.
@@ -194,6 +213,8 @@ function configurator:load_objects_data(new_config_table)
 			status.min_hum = incubator.set_min_humidity(tonumber(value))
 	elseif param == "humidifier_min_temp" then
 		status.humidifier_min_temp = incubator.set_humidifier_min_temp(tonumber(value))
+	elseif configurator.TRAY_STATS[param] then
+		status[param] = valid_tray_stat(value)
 		end -- if end 
   
   end -- for end

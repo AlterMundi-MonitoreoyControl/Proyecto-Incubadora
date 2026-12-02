@@ -7,6 +7,7 @@ import 'package:incubapp_lite/utils/constants.dart';
 import 'package:incubapp_lite/models/wifi_model.dart';
 import 'package:incubapp_lite/models/config_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:incubapp_lite/services/tray_stats_service.dart';
 
 
 // logica para consumo de datos en la api
@@ -80,6 +81,7 @@ class ApiService {
         if (model.hash != null) {
           await saveIncubadoraName(model.hash!);
         }
+        await TrayStatsService.instance.snapshotFromConfig(model);
         return model;
       } else {
         print('Respuesta de la API no exitosa: ${response.statusCode}');
@@ -140,4 +142,22 @@ class ApiService {
     return null;
   }
 
+  /// POST parcial a /config. Devuelve true si la incubadora lo aceptó
+  /// (el firmware responde 201).
+  Future<bool> postConfig(Map<String, dynamic> data) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse(ApiConstants.baseUrl + ApiConstants.configEndPoint),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(data),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode >= 200 && response.statusCode < 300) return true;
+      print('POST /config ${response.statusCode}: ${response.body}');
+    } catch (e) {
+      print('Error en POST /config: $e');
+    }
+    return false;
+  }
 }
