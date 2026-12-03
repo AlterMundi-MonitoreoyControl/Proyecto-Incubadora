@@ -154,25 +154,35 @@ after giving it permissions, run the installer:
 * [Files and photos](https://nube.altermundi.net/s/3arPqaHxs763pmB?path=%2F)
 
 
-## Files we need to send to the ESP32
+## Files on the ESP32
 
-| File | Folder |
-|---|---|
-| `init.lua` | `app/` |
-| `incubatorController.lua` | `app/` |
-| `incubator.lua` | `app/` |
-| `configurator.lua` | `app/` |
-| `restapi.lua` | `app/` |
-| `wifiinit.lua` | `app/` |
-| `SendToGrafana.lua` | `app/` |
-| `credentials.lua` | `libs/` |
-| `bme280.lua` | `libs/` |
-| `deque.lua` | `libs/` |
-| `log.lua` | `libs/` |
+The board keeps two copies of the firmware, `A/` and `B/`, so it can try a new version and go back to
+the previous one if it fails (see [doc/actualizacion-remota.md](doc/actualizacion-remota.md)).
+`boot.json` says which copy is active.
 
-`credentials.lua` holds the pinout and no secrets: the same file goes to every board. WiFi is configured through the API and saved in `config.json` on the board, which must not be overwritten. To check the list against the code, run `tools/subir_placa.py --lista`: it follows `require`/`dofile` from `app/init.lua`.
+| On the board | From | Notes |
+|---|---|---|
+| `init.lua` | `boot/` | stable boot: picks the copy and supervises a new one under test; not updated remotely |
+| `arranque.lua` | `boot/` | logic of `init.lua` |
+| `credentials.lua` | `libs/` | pins and humidifier polarity of that board; runs first and leaves the outputs in a safe state; never overwritten |
+| `A/main.lua` | `app/` | entry point of the firmware |
+| `A/incubatorController.lua` | `app/` | |
+| `A/incubator.lua` | `app/` | |
+| `A/configurator.lua` | `app/` | |
+| `A/restapi.lua` | `app/` | |
+| `A/wifiinit.lua` | `app/` | |
+| `A/SendToGrafana.lua` | `app/` | |
+| `A/bme280.lua` | `libs/` | |
+| `A/deque.lua` | `libs/` | |
+| `A/log.lua` | `libs/` | |
+| `A/version.json` | generated | version installed in that copy |
+
+`credentials.lua` holds the pinout and the humidifier polarity (`HUMID_ON`/`HUMID_OFF`: H-bridge `1`/`0`, relay active low `0`/`1`, which is the default when they are missing). It depends on the hardware of each board: the copy in the repo is only the template for new boards. WiFi is configured through the API and saved in `config.json` on the board, which must not be overwritten. To check the list against the code, run `tools/subir_placa.py --lista`: it follows `require`/`dofile` from `app/main.lua`.
 
 ## Upload the files with `tools/subir_placa.py`
+
+Step-by-step guide in Spanish, including safe testing of a new firmware and remote updates:
+[doc/guia-subir-y-actualizar.md](doc/guia-subir-y-actualizar.md).
 
 1. Install pyserial (once): `sudo apt install python3-serial`. Your user must be in the `dialout` group (see the notes at the top).
 2. Check out the branch with the firmware you want: the script uploads the files of the current checkout.
@@ -186,16 +196,19 @@ after giving it permissions, run the installer:
    The script:
    - backs up every file on the board to `respaldos/<mac>-<date>/` (`--sin-respaldo` skips it; the folder is ignored by git);
    - stops the app by renaming `init.lua` to `init_off.lua` and restarting the board;
-   - uploads `credentials.lua` first and runs it, so the outputs stay in a safe state;
-   - uploads the rest and checks each file with a checksum; files that are already identical are skipped;
+   - never overwrites `credentials.lua`: it uploads the template only if the board has none, and otherwise prints the differences with the repo; then it runs it, so the outputs stay in a safe state;
+   - uploads the firmware to the active copy (`A/` on a new board) and checks each file with a checksum; files that are already identical are skipped;
+   - removes from the root the firmware files of the old layout (before `A/` and `B/`);
+   - writes `boot.json` with that copy active and no pending test: an upload by cable is not tested;
+   - with `--prueba`, it uploads to the other copy instead and starts it under test: if it does not reach the checkpoint, the board goes back to the previous copy by itself;
    - uploads `init.lua` last, restarts the board and looks for Lua errors in the boot log.
 5. It must end with `Arranque: OK`. Errors about the BME280 sensor or Grafana are expected on a bench board without a sensor or WiFi.
 
-If the upload is interrupted, the board stays without `init.lua` and does not start the app: run the script again. To go back to a previous version, upload the files from the backup folder with ESPlorer, leaving `init.lua` for last.
+If the upload is interrupted, the board stays without `init.lua` and does not start the app: run the script again. To go back to a previous version, check out that version and run the script again, or upload the files from the backup folder with ESPlorer, leaving `init.lua` for last.
 
 ### Uploading by hand (ESPlorer)
 
-Upload the files of the table above, `credentials.lua` first and `init.lua` last. Do not upload `config.json`.
+Upload `arranque.lua` (and `credentials.lua`, only on a new board) to the root, the firmware files to `A/` (for example `A/incubator.lua`), and `boot/init.lua` last. Do not upload `config.json`.
 
 
 

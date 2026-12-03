@@ -1,20 +1,36 @@
 #!/usr/bin/env python3
-"""Sube a una placa NodeMCU-ESP32 los .lua que necesita, siguiendo require/dofile desde app/init.lua.
+"""Sube a una placa NodeMCU-ESP32 los .lua que necesita, siguiendo require/dofile desde app/main.lua.
+
+Estructura en la placa (ver doc/actualizacion-remota.md):
+  init.lua, arranque.lua   arranque estable (boot/), en la raíz
+  credentials.lua          en la raíz: pone los pines en estado seguro
+  A/ y B/                  dos copias del firmware; boot.json dice cuál está activa
 
 Pasos: respalda la placa en respaldos/<mac>-<fecha>/, frena la app (renombra init.lua y reinicia),
-sube credentials.lua y lo ejecuta (pines en estado seguro), sube el resto verificando cada archivo
-con una suma de control, deja init.lua para el final y reinicia. config.json y los archivos que
-no son del firmware no se tocan. Los archivos que ya están iguales en la placa no se vuelven a subir.
+ejecuta credentials.lua (pines en estado seguro), sube el firmware verificando cada archivo con una
+suma de control, borra de la raíz los archivos del firmware que quedaron de la estructura vieja,
+escribe boot.json, sube init.lua al final y reinicia. Los archivos que ya están iguales en la placa
+no se vuelven a subir.
+
+No se tocan: config.json, los archivos que no son del firmware y credentials.lua. credentials.lua es
+propio de cada placa (pines, polaridad del humidificador): solo se sube si la placa no lo tiene, y
+si difiere del repo se muestran las diferencias.
+
+Sin --prueba, el firmware va a la copia activa y queda confirmado. Con --prueba va a la otra copia y
+arranca en prueba: si no llega al checkpoint, la placa vuelve sola a la copia activa.
 
 Uso:
   tools/subir_placa.py --lista                 # solo muestra los archivos que se suben
   tools/subir_placa.py                         # /dev/ttyUSB0
   tools/subir_placa.py --puerto /dev/ttyUSB1 --sin-respaldo
+  tools/subir_placa.py --prueba                # prueba segura del firmware nuevo
 
 Requiere pyserial (apt install python3-serial o pip install pyserial).
 """
 import argparse
+import json
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -22,8 +38,10 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent  # src/embedded
 DIRS = [BASE / "app", BASE / "libs"]
-ENTRADA = "init.lua"
-PRIMERO = "credentials.lua"
+ENTRADA = "main.lua"                       # punto de entrada del firmware, dentro de A/ o B/
+PRIMERO = "credentials.lua"                # va en la raíz y no se actualiza a distancia
+ARRANQUE = [BASE / "boot" / "arranque.lua"]  # raíz; init.lua va siempre último
+INIT = BASE / "boot" / "init.lua"
 PATRON = re.compile(r"""\b(require|dofile)\s*\(?\s*["']([\w.]+)["']""")
 
 
@@ -52,6 +70,30 @@ def dependencias():
             codigo = linea.split("--", 1)[0]  # ignora comentarios
             pendientes += [m.group(2) for m in PATRON.finditer(codigo)]
     return vistos, faltantes
+
+
+VARIABLE = re.compile(r"^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*(--.*)?$")
+
+
+def variables_lua(texto):
+    """Asignaciones globales en mayúsculas (pines, niveles) de un credentials.lua."""
+    vars_ = {}
+    for linea in texto.splitlines():
+        m = VARIABLE.match(linea)
+        if m:
+            vars_[m.group(1)] = m.group(2)
+    return vars_
+
+
+def version_git():
+    try:
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=BASE, capture_output=True,
+                             text=True, check=True).stdout.strip()
+        sucio = subprocess.run(["git", "status", "--porcelain", "--", "."], cwd=BASE, capture_output=True,
+                               text=True).stdout.strip()
+        return sha + ("-modificado" if sucio else "")
+    except (OSError, subprocess.CalledProcessError):
+        return "desconocido"
 
 
 def suma(datos):
@@ -101,6 +143,12 @@ class Placa:
     def reiniciar(self, espera=6):
         self.p.write(b"\r\nnode.restart()\r\n")
         return self.leer(espera)
+
+    def copia_activa(self):
+        r = self.cmd('do local f=io.open("boot.json","r") local c=f and f:read(1024) if f then f:close() end '
+                     'print("COPIA="..((c and c:match(\'"activo":"([AB])"\')) or "A")) end')
+        m = re.search(r"COPIA=([AB])", r)
+        return m.group(1) if m else "A"
 
     def existe(self, nombre):
         return "SI" in self.cmd(f'print(file.exists("{nombre}") and "SI" or "NO")')
@@ -163,13 +211,21 @@ def main():
     ap.add_argument("--puerto", default="/dev/ttyUSB0")
     ap.add_argument("--lista", action="store_true", help="solo listar los archivos a subir")
     ap.add_argument("--sin-respaldo", action="store_true")
+    ap.add_argument("--prueba", action="store_true",
+                    help="subir a la copia inactiva y arrancarla en prueba (vuelve sola si falla)")
     args = ap.parse_args()
 
     locales, faltantes = dependencias()
     if faltantes:
         print("No encontrados (¿módulos del firmware?):", ", ".join(sorted(faltantes)), file=sys.stderr)
-    for nombre, ruta in sorted(locales.items()):
+    firmware = sorted(n for n in locales if n != PRIMERO)
+    print("Raíz:")
+    print(f"  {locales[PRIMERO].relative_to(BASE)}  (solo si la placa no lo tiene)")
+    for ruta in ARRANQUE + [INIT]:
         print(f"  {ruta.relative_to(BASE)}")
+    print("Copia activa, o la otra con --prueba (A/ o B/):")
+    for nombre in firmware:
+        print(f"  {locales[nombre].relative_to(BASE)}")
     if args.lista:
         return
 
@@ -179,13 +235,14 @@ def main():
     print(f"Placa {mac} en {args.puerto}")
 
     # 1. frenar la app para tener la consola quieta
-    if pl.existe(ENTRADA):
-        pl.cmd(f'file.remove("init_off.lua") file.rename("{ENTRADA}","init_off.lua")')
+    if pl.existe("init.lua"):
+        pl.cmd('file.remove("init_off.lua") file.rename("init.lua","init_off.lua")')
         pl.reiniciar()
         pl.sincronizar()
     en_placa = pl.archivos()
 
     # 2. respaldo
+    respaldo = {}
     if not args.sin_respaldo:
         dest = BASE / "respaldos" / f"{mac}-{datetime.now():%Y%m%d-%H%M%S}"
         dest.mkdir(parents=True)
@@ -193,33 +250,82 @@ def main():
             datos = pl.bajar(nombre)
             if suma(datos) != pl.suma(nombre):
                 raise RuntimeError(f"respaldo de {nombre} inconsistente")
+            (dest / nombre).parent.mkdir(parents=True, exist_ok=True)
             (dest / nombre).write_bytes(datos)
+            respaldo[nombre] = datos
         print(f"Respaldo: {dest.relative_to(BASE)} ({len(en_placa)} archivos)")
 
-    # 3. credentials primero (pines seguros), init.lua al final
-    orden = [PRIMERO] + sorted(n for n in locales if n not in (PRIMERO, ENTRADA)) + [ENTRADA]
-    for nombre in orden:
-        datos = locales[nombre].read_bytes()
-        destino = "init_off.lua" if nombre == ENTRADA else nombre
+    def subir(destino, datos):
         if destino in en_placa and pl.suma(destino) == suma(datos):
-            print(f"  =  {nombre}")
+            print(f"  =  {destino}")
         else:
-            pl.subir(nombre, datos)
-            print(f"  ok {nombre}")
-        if nombre == PRIMERO:
-            pl.cmd(f'dofile("{PRIMERO}")')
-        if nombre == ENTRADA and not pl.existe(ENTRADA):
-            pl.cmd(f'file.rename("init_off.lua","{ENTRADA}")')
-    pl.cmd('file.remove("init_off.lua")')
-    if not pl.existe(ENTRADA):
+            pl.subir(destino, datos)
+            print(f"  ok {destino}")
+
+    # 3. credentials.lua: es de la placa, no se pisa
+    if PRIMERO not in en_placa:
+        pl.subir(PRIMERO, locales[PRIMERO].read_bytes())
+        print(f"  ok {PRIMERO} (la placa no tenía: se subió el del repo; revisá pines y HUMID_ON/HUMID_OFF)")
+    else:
+        datos = respaldo.get(PRIMERO) or pl.bajar(PRIMERO)
+        en_la_placa = variables_lua(datos.decode("latin-1"))
+        en_el_repo = variables_lua(locales[PRIMERO].read_text(encoding="utf-8"))
+        difs = [(k, en_la_placa.get(k), en_el_repo.get(k)) for k in sorted(set(en_la_placa) | set(en_el_repo))
+                if en_la_placa.get(k) != en_el_repo.get(k)]
+        print(f"  =  {PRIMERO} (se conserva el de la placa)")
+        for k, placa, repo in difs:
+            print(f"       {k}: placa={placa if placa is not None else '(no está)'}  repo={repo if repo is not None else '(no está)'}")
+    pl.cmd(f'dofile("{PRIMERO}")')
+
+    # 4. firmware: a la copia activa (queda confirmado) o, con --prueba, a la otra
+    activa = pl.copia_activa()
+    if args.prueba:
+        if f"{activa}/main.lua" not in en_placa:
+            raise RuntimeError(f"la copia activa {activa}/ no tiene firmware: instalá primero sin --prueba")
+        copia = "B" if activa == "A" else "A"
+        print(f"Copia activa: {activa}. El firmware nuevo va a {copia}/ y arranca en prueba")
+    else:
+        copia = activa
+        print(f"Copia activa: {copia}")
+    for nombre in firmware:
+        subir(f"{copia}/{nombre}", locales[nombre].read_bytes())
+    subir(f"{copia}/version.json", json.dumps({"version": "cable", "sha": version_git()}).encode())
+    for ruta in ARRANQUE:
+        subir(ruta.name, ruta.read_bytes())
+
+    # 5. borrar de la raíz el firmware de la estructura vieja (antes de A/ y B/)
+    for nombre in firmware:
+        if nombre in en_placa:
+            pl.cmd(f'file.remove("{nombre}")')
+            print(f"  -  {nombre} (raíz)")
+
+    # 6. boot.json
+    if args.prueba:
+        # copia de config.json para restaurarla si se vuelve atrás (la nueva puede migrarla)
+        pl.cmd(f'do local i=io.open("config.json","rb") if i then local o=io.open("config.json.{activa}","wb") '
+               'while true do local c=i:read(512) if not c then break end o:write(c) end i:close() o:close() end end')
+        estado = {"activo": activa, "prueba": copia}
+    else:
+        estado = {"activo": copia, "ultimo": "cable"}
+    pl.subir("boot.json", json.dumps(estado).encode())
+    pl.cmd('file.remove("boot.json.tmp")')
+
+    # 7. init.lua al final: se sube como init_off.lua y se renombra
+    subir("init_off.lua", INIT.read_bytes())
+    pl.cmd('file.remove("init.lua") file.rename("init_off.lua","init.lua")')
+    if not pl.existe("init.lua"):
         raise RuntimeError("init.lua no quedó en la placa")
 
-    # 4. reiniciar y revisar el arranque
+    # 8. reiniciar y revisar el arranque
     log = pl.reiniciar(espera=20)
-    errores = [l for l in log.splitlines() if re.search(r"lua error|stack traceback|panic|cannot open", l, re.I)]
+    errores = [l for l in log.splitlines() if re.search(r"lua error|stack traceback|panic|cannot open|error al cargar", l, re.I)]
     print("Arranque:", "OK" if not errores else "con errores")
     for l in errores:
         print("  ", l.strip())
+    if args.prueba:
+        print(f"La copia {copia}/ está en prueba. Se confirma sola si llega a los hitos ([MILESTONE] en la consola)")
+        print("y pasan 10 min sin errores críticos; si no, la placa vuelve a la copia anterior.")
+        print("Para ver el resultado: cat boot.json desde la consola, o mirar [ARRANQUE] en el log.")
     sys.exit(1 if errores else 0)
 
 

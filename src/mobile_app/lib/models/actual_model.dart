@@ -10,6 +10,7 @@ String actualToJson(Actual data) => json.encode(data.toJson());
 
 class Actual {
     bool rotation;
+    bool rotationConfigured;
     String wifiStatus;
     double aHumidity;
     double aTemperature;
@@ -18,6 +19,7 @@ class Actual {
 
     Actual({
         required this.rotation,
+        this.rotationConfigured = true,
         required this.aPressure,
         required this.errors,
         required this.aTemperature,
@@ -27,6 +29,7 @@ class Actual {
 
     factory Actual.fromJson(Map<String, dynamic> json) => Actual(
         rotation: json["rotation"],
+        rotationConfigured: json["rotation_configured"] ?? true,
         aPressure: double.parse(json["a_pressure"]),
         errors: Errors.fromJson(json["errors"]),
         aTemperature: double.parse(json["a_temperature"]),
@@ -36,6 +39,7 @@ class Actual {
 
     Map<String, dynamic> toJson() => {
         "rotation": rotation,
+        "rotation_configured": rotationConfigured,
         "a_pressure": aPressure.toString(),
         "errors": errors.toJson(),
         "a_temperature": aTemperature.toString(),

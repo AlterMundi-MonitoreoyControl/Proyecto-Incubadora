@@ -40,6 +40,7 @@ configurator.DEFAULTS = {
   tray_one_date       = 0,
   tray_two_date       = 0,
   tray_three_date     = 0,
+  rotation_enabled    = true,  -- false: la incubadora no tiene volteo o el usuario lo desactivó
 }
 
 -------------------------------------------------------------------------------------
@@ -176,6 +177,8 @@ function configurator:load_objects_data(new_config_table)
       status.rotation_duration = incubator.set_rotation_duration(tonumber(value))
     elseif param == "rotation_period" then
       status.rotation_period = incubator.set_rotation_period(tonumber(value))
+    elseif param == "rotation_enabled" then
+      status.rotation_enabled = incubator.set_rotation_configured(value)
 		elseif param == "tray_one_date" then
 			status.tray_one_date = incubator.set_tray_date("one",tonumber(value))
 		elseif param == "tray_two_date" then

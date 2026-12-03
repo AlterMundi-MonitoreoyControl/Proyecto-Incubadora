@@ -102,8 +102,48 @@ function log.throttle_check(key,throttle_time)
     return true
 end
 
+-------------------------------------------------------------------------------------
+-- Suscriptores: quien necesite enterarse de cada error (por ejemplo el guardián de la
+-- actualización remota) se suscribe acá. No se pierde ninguno, a diferencia de
+-- log.errors que guarda solo los últimos de cada tipo.
+-------------------------------------------------------------------------------------
+log.error_listeners = {}
+log.milestone_listeners = {}
+log.milestones = {} -- hitos alcanzados desde el arranque: nombre -> node.uptime() en µs
+
+local function notify(listeners, ...)
+    for _, fn in ipairs(listeners) do
+        local ok, err = pcall(fn, ...)
+        if not ok then
+            print("log listener error: " .. tostring(err))
+        end
+    end
+end
+
+function log.on_error(fn)
+    table.insert(log.error_listeners, fn)
+end
+
+function log.on_milestone(fn)
+    table.insert(log.milestone_listeners, fn)
+end
+
+-------------------------------------------------------------------------------------
+-- @function log.milestone	marca que el firmware llegó a un punto en que funciona bien
+-- (temperatura en rango, rotación verificada, API levantada). Se notifica una sola vez.
+-------------------------------------------------------------------------------------
+function log.milestone(name)
+    if log.milestones[name] then
+        return
+    end
+    log.milestones[name] = node.uptime()
+    print("[MILESTONE] " .. name)
+    notify(log.milestone_listeners, name)
+end
+
 function log.addError(errorType, message)
-    -- register all errors 
+    notify(log.error_listeners, errorType, message)
+    -- register all errors
     if log.errors[errorType] ~= nil then
         table.insert(log.errors[errorType], message..","..string.format("%.0f", ((time.get()) * 1000000000)))
         -- Keep only the latest two messages

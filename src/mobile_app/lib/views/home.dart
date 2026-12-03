@@ -487,6 +487,21 @@ class _HomeState extends State<Home> {
                   ],
                 ),
               ),
+              SwitchListTile(
+                title: const Text('ROTACIÓN HABILITADA'),
+                subtitle: const Text(
+                    'Desactivar si la incubadora no tiene volteo'),
+                value: _configModel?.rotationEnabled ?? true,
+                onChanged: (bool enabled) async {
+                  setState(() {
+                    _configModel?.rotationEnabled = enabled;
+                  });
+                  await ApiService()
+                      .updateConfig({'rotation_enabled': enabled});
+                  // relee la config para mostrar lo que realmente quedó en la placa
+                  await _getData();
+                },
+              ),
               ListTile(
                 title: Text('HASH NOTIFY'),
                 subtitle: Text('${_configModel?.hash ?? 0}')

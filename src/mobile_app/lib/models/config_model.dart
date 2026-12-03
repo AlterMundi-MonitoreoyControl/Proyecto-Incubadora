@@ -17,6 +17,7 @@ class Config {
   int trayTwoDate;
   int trayOneDate;
   int incubationPeriod;
+  bool rotationEnabled;
   String? passwd;
   String? ssid;
 
@@ -33,6 +34,7 @@ class Config {
     required this.trayTwoDate,
     required this.trayOneDate,
     required this.incubationPeriod,
+    this.rotationEnabled = true,
     this.passwd,
     this.ssid,
   });
@@ -55,6 +57,7 @@ class Config {
         trayOneDate: json["tray_one_date"] ?? 0, // fallback to 0 if null
         incubationPeriod:
             json["incubation_period"] ?? 0, // fallback to 0 if null
+        rotationEnabled: json["rotation_enabled"] ?? true,
         passwd: json["passwd"] ?? "", // fallback to an empty string if null
         ssid: json["ssid"] ?? "", // fallback to an empty string if null
       );
@@ -72,6 +75,7 @@ class Config {
         "tray_two_date": trayTwoDate,
         "tray_one_date": trayOneDate,
         "incubation_period": incubationPeriod,
+        "rotation_enabled": rotationEnabled,
         "passwd": passwd,
         "ssid": ssid,
       };
