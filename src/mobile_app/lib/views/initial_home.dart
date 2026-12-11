@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:incubapp_lite/views/widgets/incu_app_bar.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:google_fonts/google_fonts.dart' hide Config;
 import 'package:incubapp_lite/models/actual_model.dart';
@@ -8,9 +9,7 @@ import 'package:incubapp_lite/views/wifi_home.dart';
 import 'package:incubapp_lite/services/api_services.dart';
 import 'package:incubapp_lite/views/counter_home.dart';
 import 'package:incubapp_lite/views/graf_home.dart';
-import 'package:incubapp_lite/views/notif_home.dart';
 import 'package:incubapp_lite/views/rotation_home.dart';
-import 'package:incubapp_lite/views/ntfy_home.dart';
 
 
 void main() => runApp(MaterialApp(
@@ -143,28 +142,7 @@ class _IHomeState extends State<IHome> {
         appBar: AppBar(
           backgroundColor: Colors.white,
           elevation: 0,
-          actions: [            
-            IconButton(
-              iconSize: 30.0,
-              icon: const Icon(Icons.chat, color: Colors.black),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => NtfySubscriptionScreen()),
-                );
-              },
-            ),
-            IconButton(
-              iconSize: 30.0,
-              icon: const Icon(Icons.notifications, color: Colors.black),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => NHome()),
-                );
-              },
-            ),
-          ],
+          actions: incuAppBarActions(context, color: Colors.black),
         ),
         backgroundColor: const Color.fromRGBO(65, 65, 65, 1),
         body: Center(
@@ -216,28 +194,7 @@ class _IHomeState extends State<IHome> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        actions: [
-          IconButton(
-              iconSize: 30.0,
-              icon: const Icon(Icons.chat, color: Colors.black),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => NtfySubscriptionScreen()),
-                );
-              },
-            ),
-          IconButton(
-            iconSize: 30.0,
-            icon: const Icon(Icons.notifications, color: Colors.black),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => NHome()),
-              );
-            },
-          ),          
-        ],
+        actions: incuAppBarActions(context, color: Colors.black),
       ),
       backgroundColor: const Color.fromRGBO(65, 65, 65, 1),
       body: Container(

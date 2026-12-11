@@ -1,5 +1,6 @@
 import 'package:incubapp_lite/services/api_services.dart';
 import 'package:flutter/material.dart';
+import 'package:incubapp_lite/views/widgets/incu_app_bar.dart';
 import 'package:incubapp_lite/views/initial_home.dart';
 import 'package:incubapp_lite/views/home.dart';
 import 'package:incubapp_lite/views/counter_home.dart';
@@ -91,6 +92,7 @@ class _RHomeState extends State<RHome> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Rotación'),
+        actions: incuAppBarActions(context, color: Colors.black),
         backgroundColor: Colors.white,
         elevation: 0,
       ),

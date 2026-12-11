@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:incubapp_lite/views/widgets/incu_app_bar.dart';
 //import 'package:incubapp_lite/models/actual_model.dart';
 import 'package:incubapp_lite/views/home.dart';
 import 'package:incubapp_lite/views/wifi_home.dart';
@@ -45,6 +46,7 @@ class _GHomeState extends State<GHome> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Visualizador Grafana'),
+        actions: incuAppBarActions(context),
       ),
       body: InAppWebView(
         initialUrlRequest: URLRequest(

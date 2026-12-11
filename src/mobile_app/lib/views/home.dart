@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:incubapp_lite/services/api_services.dart';
 import 'package:flutter/material.dart';
+import 'package:incubapp_lite/views/widgets/incu_app_bar.dart';
 import 'package:incubapp_lite/views/initial_home.dart';
 import 'package:google_fonts/google_fonts.dart' hide Config;
 import 'package:incubapp_lite/views/wifi_home.dart';
@@ -77,6 +78,7 @@ class _HomeState extends State<Home> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Configuraciones'),
+        actions: incuAppBarActions(context),
         ),
         backgroundColor: const Color.fromRGBO(65, 65, 65, 1),
         body: Center(
@@ -132,6 +134,7 @@ class _HomeState extends State<Home> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Configuraciones'),
+        actions: incuAppBarActions(context),
       ),
       body: SingleChildScrollView(
         child: Column(
