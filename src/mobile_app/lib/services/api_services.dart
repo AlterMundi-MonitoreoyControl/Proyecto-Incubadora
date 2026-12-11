@@ -28,24 +28,49 @@ class ApiService {
     return null;
   }
 
+  Future<http.Response> _postMove(String endPoint, String move) {
+    return http.post(
+      Uri.parse(ApiConstants.baseUrl + endPoint),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'move': move
+      }),
+    );
+  }
+
   Future<void> sendRotation(String direction) async {
     try {
-      final url = ApiConstants.baseUrl + ApiConstants.rotationEndPoint;
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'move': direction
-        }),
-      );
+      var response = await _postMove(ApiConstants.actuationEndPoint, direction);
+
+      // Firmware anterior sin /actuation: reintentar con /rotation
+      if (response.statusCode == 404 || response.statusCode == 405) {
+        print('/actuation no disponible, usando /rotation');
+        response = await _postMove(ApiConstants.rotationEndPoint, direction);
+      }
 
       print('Status Code: ${response.statusCode}');
       print('Response body: ${response.body}');
 
       if (response.statusCode != 201) {
         throw Exception('Error al enviar comando de rotación');
+      }
+    } catch (e) {
+      print('Error: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> activatePump() async {
+    try {
+      final response = await _postMove(ApiConstants.actuationEndPoint, 'pump');
+
+      print('Status Code: ${response.statusCode}');
+      print('Response body: ${response.body}');
+
+      if (response.statusCode != 201) {
+        throw Exception('Error al activar la bomba de agua');
       }
     } catch (e) {
       print('Error: $e');
