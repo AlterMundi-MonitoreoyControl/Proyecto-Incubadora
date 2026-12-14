@@ -1,5 +1,6 @@
 import 'package:incubapp_lite/services/api_services.dart';
 import 'package:flutter/material.dart';
+import 'package:incubapp_lite/views/widgets/incu_app_bar.dart';
 import 'package:incubapp_lite/views/initial_home.dart';
 import 'package:incubapp_lite/views/home.dart';
 import 'package:incubapp_lite/views/counter_home.dart';
@@ -17,6 +18,7 @@ class _RHomeState extends State<RHome> {
   bool _showConnectionError = false;
   bool _isConnected = false;
   DateTime? _lastRotationCommand; // Variable para trackear el último comando
+  DateTime? _lastPumpCommand; // Último comando de bomba de agua
   final _throttleDuration = const Duration(seconds: 1); // Duración del throttle
 
   @override
@@ -86,11 +88,49 @@ class _RHomeState extends State<RHome> {
     }
   }
 
+  // Activa la bomba de agua, con el mismo throttling que la rotación
+  Future<void> _activatePump() async {
+    if (_lastPumpCommand != null &&
+        DateTime.now().difference(_lastPumpCommand!) < _throttleDuration) {
+      print("Comando de bomba ignorado: muy pronto desde el último comando");
+      return;
+    }
+    _lastPumpCommand = DateTime.now();
+
+    try {
+      await ApiService().activatePump();
+      print("Comando de bomba de agua enviado");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bomba de agua activada')),
+        );
+      }
+    } catch (e) {
+      print("Error al activar la bomba: $e");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo activar la bomba de agua')),
+        );
+      }
+    }
+  }
+
+  Widget _sectionTitle(String text) {
+    return Text(
+      text,
+      style: GoogleFonts.questrial(
+        color: Colors.white,
+        fontSize: 20,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rotación'),
+        title: const Text('Control manual'),
+        actions: incuAppBarActions(context, color: Colors.black),
         backgroundColor: Colors.white,
         elevation: 0,
       ),
@@ -131,6 +171,8 @@ class _RHomeState extends State<RHome> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  _sectionTitle('Rotación'),
+                  const SizedBox(height: 20),
                   ElevatedButton(
                     onPressed: () => _sendRotationCommand('up'),
                     style: ElevatedButton.styleFrom(
@@ -154,6 +196,32 @@ class _RHomeState extends State<RHome> {
                       Icons.arrow_drop_down,
                       color: Colors.black54,
                       size: 50,
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  const Divider(
+                    color: Colors.white54,
+                    thickness: 1,
+                    indent: 40,
+                    endIndent: 40,
+                  ),
+                  const SizedBox(height: 30),
+                  _sectionTitle('Humidificación'),
+                  const SizedBox(height: 20),
+                  ElevatedButton.icon(
+                    onPressed: _activatePump,
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 25,
+                        vertical: 15,
+                      ),
+                      backgroundColor: Colors.white70,
+                      foregroundColor: Colors.black54,
+                    ),
+                    icon: const Icon(Icons.water_drop, size: 30),
+                    label: Text(
+                      'Activar bomba de agua',
+                      style: GoogleFonts.questrial(fontSize: 18),
                     ),
                   ),
                 ],
