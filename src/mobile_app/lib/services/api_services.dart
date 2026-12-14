@@ -7,6 +7,7 @@ import 'package:incubapp_lite/utils/constants.dart';
 import 'package:incubapp_lite/models/wifi_model.dart';
 import 'package:incubapp_lite/models/config_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:incubapp_lite/services/tray_stats_service.dart';
 
 
 // logica para consumo de datos en la api
@@ -27,24 +28,49 @@ class ApiService {
     return null;
   }
 
+  Future<http.Response> _postMove(String endPoint, String move) {
+    return http.post(
+      Uri.parse(ApiConstants.baseUrl + endPoint),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'move': move
+      }),
+    );
+  }
+
   Future<void> sendRotation(String direction) async {
     try {
-      final url = ApiConstants.baseUrl + ApiConstants.rotationEndPoint;
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'move': direction
-        }),
-      );
+      var response = await _postMove(ApiConstants.actuationEndPoint, direction);
+
+      // Firmware anterior sin /actuation: reintentar con /rotation
+      if (response.statusCode == 404 || response.statusCode == 405) {
+        print('/actuation no disponible, usando /rotation');
+        response = await _postMove(ApiConstants.rotationEndPoint, direction);
+      }
 
       print('Status Code: ${response.statusCode}');
       print('Response body: ${response.body}');
 
       if (response.statusCode != 201) {
         throw Exception('Error al enviar comando de rotación');
+      }
+    } catch (e) {
+      print('Error: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> activatePump() async {
+    try {
+      final response = await _postMove(ApiConstants.actuationEndPoint, 'pump');
+
+      print('Status Code: ${response.statusCode}');
+      print('Response body: ${response.body}');
+
+      if (response.statusCode != 201) {
+        throw Exception('Error al activar la bomba de agua');
       }
     } catch (e) {
       print('Error: $e');
@@ -80,6 +106,7 @@ class ApiService {
         if (model.hash != null) {
           await saveIncubadoraName(model.hash!);
         }
+        await TrayStatsService.instance.snapshotFromConfig(model);
         return model;
       } else {
         print('Respuesta de la API no exitosa: ${response.statusCode}');
@@ -140,4 +167,22 @@ class ApiService {
     return null;
   }
 
+  /// POST parcial a /config. Devuelve true si la incubadora lo aceptó
+  /// (el firmware responde 201).
+  Future<bool> postConfig(Map<String, dynamic> data) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse(ApiConstants.baseUrl + ApiConstants.configEndPoint),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(data),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode >= 200 && response.statusCode < 300) return true;
+      print('POST /config ${response.statusCode}: ${response.body}');
+    } catch (e) {
+      print('Error en POST /config: $e');
+    }
+    return false;
+  }
 }

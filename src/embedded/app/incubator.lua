@@ -40,6 +40,8 @@ local M = {
 	hum_turn_on_time                = 0,
 	hum_turn_off_time               = 0,
 	humidifier_timer                = nil,  -- tmr object for max-on-time enforcement
+	pump_on_time                    = 1000, -- ms, accionamiento manual de la bomba
+	pump_timer                      = nil,  -- tmr object para apagar la bomba
 	tray_one_date = 0,
 	tray_two_date = 0,
 	tray_three_date = 0,
@@ -257,6 +259,26 @@ function M.humidifier_switch(status)
 		log.trace("[H] humidifier pin turned off--------------------")
 	end -- if end
 end  -- function end
+
+-------------------------------------
+-- @function do_pump 	Enciende la bomba de agua durante pump_on_time ms y la apaga.
+-- Accionamiento manual, independiente de la logica de humidificacion.
+-------------------------------------
+function M.do_pump()
+	log.trace("[P] pump on for " .. M.pump_on_time .. " ms")
+	gpio.write(GPIOHUMID, HUMID_ON)
+	if not M.pump_timer then
+		M.pump_timer = tmr.create()
+	end
+	M.pump_timer:alarm(
+		M.pump_on_time,
+		tmr.ALARM_SINGLE,
+		function()
+			gpio.write(GPIOHUMID, HUMID_OFF)
+			log.trace("[P] pump off")
+		end
+	)
+end
 
 function M.do_rotate_up()
 	log.trace("rotating upppppp")
