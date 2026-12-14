@@ -46,8 +46,8 @@ Lo que **nunca** se actualiza a distancia: `init.lua`, `arranque.lua`, `credenti
    | `GPIORESISTOR`, `GPIOHUMID`, `GPIOVOLTEO_*`, `GPIOREEDS_*` | pines de calefactor, humidificador, volteo y sensores de volteo |
    | `HUMID_ON`, `HUMID_OFF` | polaridad del humidificador: **puente H** `1`/`0`; **relé activo en bajo** `0`/`1` |
 
-   Si `HUMID_ON`/`HUMID_OFF` no están definidos, el firmware asume relé activo en bajo (`0`/`1`),
-   que es como funcionaban las placas anteriores a esta opción.
+   Si `HUMID_ON`/`HUMID_OFF` no están definidos, el firmware asume activo en alto (`1`/`0`).
+   Una placa con relé activo en bajo tiene que definirlos en su `credentials.lua`.
 3. **Subir el firmware** con el script (sección siguiente). Como la placa no tiene
    `credentials.lua`, el script sube el del repo.
 
@@ -76,7 +76,8 @@ El script:
    agregarla a mano (ver más abajo).
 4. Ejecuta `credentials.lua` para dejar las salidas en estado seguro.
 5. Sube el firmware a la **copia activa** (`A/` en una placa nueva) y verifica cada archivo con una
-   suma de control. Los archivos que ya están iguales no se vuelven a subir.
+   suma de control. Los archivos que ya están iguales no se vuelven a subir, y los que quedaron
+   en esa copia de una versión anterior y ya no son parte del firmware se borran.
 6. Borra de la raíz los archivos de la estructura vieja (antes de `A/` y `B/`).
 7. Escribe `boot.json` con esa copia activa y sin prueba pendiente: **lo que se sube por cable sin
    `--prueba` queda confirmado**.

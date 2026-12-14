@@ -177,7 +177,7 @@ the previous one if it fails (see [doc/actualizacion-remota.md](doc/actualizacio
 | `A/log.lua` | `libs/` | |
 | `A/version.json` | generated | version installed in that copy |
 
-`credentials.lua` holds the pinout and the humidifier polarity (`HUMID_ON`/`HUMID_OFF`: H-bridge `1`/`0`, relay active low `0`/`1`, which is the default when they are missing). It depends on the hardware of each board: the copy in the repo is only the template for new boards. WiFi is configured through the API and saved in `config.json` on the board, which must not be overwritten. To check the list against the code, run `tools/subir_placa.py --lista`: it follows `require`/`dofile` from `app/main.lua`.
+`credentials.lua` holds the pinout and the humidifier polarity (`HUMID_ON`/`HUMID_OFF`: H-bridge, active high, `1`/`0`, which is the default when they are missing; relay active low `0`/`1`). It depends on the hardware of each board: the copy in the repo is only the template for new boards. WiFi is configured through the API and saved in `config.json` on the board, which must not be overwritten. To check the list against the code, run `tools/subir_placa.py --lista`: it follows `require`/`dofile` from `app/main.lua`.
 
 ## Upload the files with `tools/subir_placa.py`
 
@@ -197,7 +197,7 @@ Step-by-step guide in Spanish, including safe testing of a new firmware and remo
    - backs up every file on the board to `respaldos/<mac>-<date>/` (`--sin-respaldo` skips it; the folder is ignored by git);
    - stops the app by renaming `init.lua` to `init_off.lua` and restarting the board;
    - never overwrites `credentials.lua`: it uploads the template only if the board has none, and otherwise prints the differences with the repo; then it runs it, so the outputs stay in a safe state;
-   - uploads the firmware to the active copy (`A/` on a new board) and checks each file with a checksum; files that are already identical are skipped;
+   - uploads the firmware to the active copy (`A/` on a new board) and checks each file with a checksum; files that are already identical are skipped, and files in that copy that are no longer part of the firmware are removed;
    - removes from the root the firmware files of the old layout (before `A/` and `B/`);
    - writes `boot.json` with that copy active and no pending test: an upload by cable is not tested;
    - with `--prueba`, it uploads to the other copy instead and starts it under test: if it does not reach the checkpoint, the board goes back to the previous copy by itself;

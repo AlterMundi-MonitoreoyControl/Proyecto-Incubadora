@@ -187,9 +187,10 @@ categoría.
 | categorías `wifi`, `humidity` | varios | se registra, no bloquea la confirmación |
 
 **Ante un error crítico, el guardián solo reinicia** (`node.restart()`). No apaga pines ni hace
-nada más: lo primero que hace el firmware al arrancar es ejecutar `credentials.lua`, que deja
-calefactor, volteo y humidificador apagados. `credentials.lua` está en la raíz y no se actualiza
-a distancia, así que esa garantía no depende del firmware que se está probando.
+nada más: lo primero que hace el `init.lua` estable al arrancar, antes de elegir la copia, es
+ejecutar `credentials.lua`, que deja calefactor, volteo y humidificador apagados. `init.lua` y
+`credentials.lua` están en la raíz y no se actualizan a distancia, así que esa garantía no
+depende del firmware que se está probando.
 
 **Confirma por hitos positivos, no por ausencia de errores.** Si B rompe el sistema de reporte,
 tampoco emite los hitos, se vence el tiempo y vuelve a A. Los hitos se emiten con
@@ -225,8 +226,12 @@ Entonces `boot.json = {activo:B, probando:null, ultimo:"ok"}`.
 - **Se pierden los cambios de configuración hechos después de actualizar**, porque B pudo haber
   migrado `config.json` a un formato que A no entiende (ver `configurator.MIGRACIONES`). La app
   tiene que avisarlo antes de ejecutar el rollback.
-- Mientras se prueba B, `POST /config` queda bloqueado, porque esos cambios se perderían al
-  volver atrás.
+- **Se conservan los datos de los lotes**: las claves `tray_*` (fechas y estadísticas de cada
+  bandeja) se toman del `config.json` actual y no de la copia (`arranque.CONSERVAR`). No son
+  configuración que B haya podido migrar, y perderlas borraría los registros cargados desde la
+  actualización. Por eso `POST /config` no se bloquea durante la prueba.
+- La restauración escribe `config.json.tmp` y lo renombra; si se corta la luz en el medio, el
+  arranque siguiente recupera el `.tmp`.
 
 ### 4.5 Motivos de rollback
 

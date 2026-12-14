@@ -250,6 +250,41 @@ describe("arranque A/B", function()
         assert.are.equal(1, reinicios)
     end)
 
+    it("al volver atrás conserva las fechas y estadísticas de las bandejas cargadas después", function()
+        escribir(dir .. "config.json", json.encode({ v = "A", max_temp = 37.5,
+            tray_one_date = 0, tray_one_colocados = -1 }))
+        instalar("B", "1.2")
+        a.guardar_config("A")
+        a.guardar_estado({ activo = "B" })
+        a.iniciar()
+        -- con B: el usuario carga un lote y B migra la config
+        escribir(dir .. "config.json", json.encode({ v = "migrada por B", max_temp = 38,
+            tray_one_date = 1765700000, tray_one_colocados = 30, tray_two_nacidos = 12 }))
+        assert.is_true(a.volver())
+        local c = sjson.decode(leer(dir .. "config.json"))
+        assert.are.equal("A", c.v)                 -- la configuración vuelve a la de A
+        assert.are.equal(37.5, c.max_temp)
+        assert.are.equal(1765700000, c.tray_one_date) -- los datos del lote se conservan
+        assert.are.equal(30, c.tray_one_colocados)
+        assert.are.equal(12, c.tray_two_nacidos)
+        assert.is_nil(leer(dir .. "config.json.tmp"))
+    end)
+
+    it("si config.json actual no se puede leer, restaura la copia tal cual", function()
+        a.guardar_config("A")
+        escribir(dir .. "config.json", "{roto")
+        assert.is_true(a.restaurar_config("A"))
+        assert.are.equal("A", sjson.decode(leer(dir .. "config.json")).v)
+    end)
+
+    it("recupera config.json del .tmp si se cortó la luz al restaurarla", function()
+        os.remove(dir .. "config.json")
+        escribir(dir .. "config.json.tmp", json.encode({ v = "restaurada" }))
+        a.iniciar()
+        assert.are.equal("restaurada", sjson.decode(leer(dir .. "config.json")).v)
+        assert.is_nil(leer(dir .. "config.json.tmp"))
+    end)
+
     it("no vuelve atrás si la otra copia no tiene firmware", function()
         a.iniciar()
         assert.is_false(a.volver())

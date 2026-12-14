@@ -138,11 +138,42 @@ function M.guardar_config(copia)
 	return copiar(M.CONFIG, M.CONFIG .. "." .. copia)
 end
 
-function M.restaurar_config(copia)
-	if existe(M.CONFIG .. "." .. copia) then
-		return copiar(M.CONFIG .. "." .. copia, M.CONFIG)
+-- Datos del usuario que se cargaron después de tomar la copia (fechas y estadísticas de las
+-- bandejas): no son configuración que la copia nueva pueda haber migrado, así que al volver
+-- atrás se conservan los valores actuales en lugar de los de la copia.
+M.CONSERVAR = { "^tray_" }
+
+local function conservar(clave)
+	for _, patron in ipairs(M.CONSERVAR) do
+		if string.find(clave, patron) then
+			return true
+		end
 	end
 	return false
+end
+
+function M.restaurar_config(copia)
+	local respaldo = M.CONFIG .. "." .. copia
+	if not existe(respaldo) then
+		return false
+	end
+	local anterior = leer_json(respaldo)
+	local actual = leer_json(M.CONFIG)
+	if not (anterior and actual) then
+		return copiar(respaldo, M.CONFIG) -- alguno no se puede leer: se restaura tal cual
+	end
+	for clave, valor in pairs(actual) do
+		if conservar(clave) then
+			anterior[clave] = valor
+		end
+	end
+	-- .tmp y renombrar, para no dejar config.json a medio escribir si se corta la luz
+	local tmp = M.CONFIG .. ".tmp"
+	if not escribir(tmp, sjson.encode(anterior)) then
+		return false
+	end
+	file.remove(ruta(M.CONFIG))
+	return file.rename(ruta(tmp), ruta(M.CONFIG))
 end
 
 -------------------------------------------------------------------------------------
@@ -295,6 +326,10 @@ end
 -- @function iniciar	punto de entrada; lo llama init.lua
 -------------------------------------------------------------------------------------
 function M.iniciar()
+	-- se cortó la luz entre borrar config.json y renombrar el .tmp (restaurar_config)
+	if not existe(M.CONFIG) and existe(M.CONFIG .. ".tmp") then
+		file.rename(ruta(M.CONFIG .. ".tmp"), ruta(M.CONFIG))
+	end
 	M.estado = M.leer_estado()
 	local copia, modo = M.decidir(M.estado)
 	M.copia, M.modo = copia, modo

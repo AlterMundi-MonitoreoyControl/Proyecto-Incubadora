@@ -96,6 +96,11 @@ def version_git():
         return "desconocido"
 
 
+def json_placa(datos):
+    """JSON compacto, sin espacios, igual al que escribe sjson.encode en la placa."""
+    return json.dumps(datos, separators=(",", ":")).encode()
+
+
 def suma(datos):
     s = 0
     for b in datos:
@@ -145,8 +150,12 @@ class Placa:
         return self.leer(espera)
 
     def copia_activa(self):
-        r = self.cmd('do local f=io.open("boot.json","r") local c=f and f:read(1024) if f then f:close() end '
-                     'print("COPIA="..((c and c:match(\'"activo":"([AB])"\')) or "A")) end')
+        # Igual que arranque.leer_estado: boot.json y, si falta (corte de luz al guardarlo), boot.json.tmp.
+        # El patrón acepta espacios alrededor de ":" para no depender de quién escribió el archivo.
+        r = self.cmd('do local a for _,n in ipairs({"boot.json","boot.json.tmp"}) do '
+                     'local f=io.open(n,"r") local c=f and f:read(1024) if f then f:close() end '
+                     'a=a or (c and c:match(\'"activo"%s*:%s*"([AB])"\')) end '
+                     'print("COPIA="..(a or "A")) end')
         m = re.search(r"COPIA=([AB])", r)
         return m.group(1) if m else "A"
 
@@ -287,9 +296,16 @@ def main():
     else:
         copia = activa
         print(f"Copia activa: {copia}")
+    # archivos de una versión anterior que ya no forman parte del firmware: como require busca
+    # primero en la copia, uno viejo podría tapar a otro de la raíz
+    esperados = {f"{copia}/{n}" for n in firmware} | {f"{copia}/version.json"}
+    for nombre in sorted(en_placa):
+        if nombre.startswith(f"{copia}/") and nombre not in esperados:
+            pl.cmd(f'file.remove("{nombre}")')
+            print(f"  -  {nombre} (ya no es parte del firmware)")
     for nombre in firmware:
         subir(f"{copia}/{nombre}", locales[nombre].read_bytes())
-    subir(f"{copia}/version.json", json.dumps({"version": "cable", "sha": version_git()}).encode())
+    subir(f"{copia}/version.json", json_placa({"version": "cable", "sha": version_git()}))
     for ruta in ARRANQUE:
         subir(ruta.name, ruta.read_bytes())
 
@@ -307,7 +323,7 @@ def main():
         estado = {"activo": activa, "prueba": copia}
     else:
         estado = {"activo": copia, "ultimo": "cable"}
-    pl.subir("boot.json", json.dumps(estado).encode())
+    pl.subir("boot.json", json_placa(estado))
     pl.cmd('file.remove("boot.json.tmp")')
 
     # 7. init.lua al final: se sube como init_off.lua y se renombra

@@ -8,11 +8,10 @@
 -----------------------------------------------------------------------------
 credentials = require('credentials')
 -- Polaridad del humidificador: es hardware de cada placa y se define en su credentials.lua
--- (el puente H es activo en alto: HUMID_ON = 1, HUMID_OFF = 0). Un credentials.lua anterior a
--- esa opción corresponde al relé activo en bajo, y su estado seguro escribe 1 para apagarlo:
--- por defecto se mantiene esa lógica para no invertir el humidificador en esas placas.
-HUMID_ON  = HUMID_ON or 0
-HUMID_OFF = HUMID_OFF or 1
+-- (puente H, activo en alto: HUMID_ON = 1, HUMID_OFF = 0; relé activo en bajo: 0 / 1).
+-- Si el credentials.lua de la placa no la define, se asume activo en alto.
+HUMID_ON  = HUMID_ON or 1
+HUMID_OFF = HUMID_OFF or 0
 
 local M = {
 	name                            = ..., -- module name, upvalue from require('module-name')
