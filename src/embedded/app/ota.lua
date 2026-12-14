@@ -1,0 +1,363 @@
+-- SPDX-FileCopyrightText: 2026 info@altermundi.net
+--
+-- SPDX-License-Identifier: AGPL-3.0-only
+
+-------------------------------------------------------------------------------------
+-- Actualización remota de los .lua desde los releases de GitHub (doc/actualizacion-remota.md).
+--
+--   POST /ota/check     baja el manifiesto y compara el CRC32 de cada archivo con la copia activa
+--                       cuerpo opcional {"version":"v3"}: un release puntual (pre-release) en lugar
+--                       del último
+--   GET  /ota           estado, versiones y archivos distintos
+--   POST /ota/apply     llena la copia inactiva, la verifica, la marca en prueba y reinicia
+--   POST /ota/rollback  vuelve a la otra copia y reinicia
+--
+-- Escribe solo en la copia inactiva: el firmware que está corriendo no se toca. La prueba y la
+-- vuelta atrás las hace arranque.lua (no se actualiza a distancia). El repositorio está fijo acá:
+-- desde la red solo se puede elegir la versión, no el origen.
+-------------------------------------------------------------------------------------
+local ota = {
+	REPO          = "https://github.com/AlterMundi-MonitoreoyControl/Proyecto-Incubadora/releases",
+	PASO          = 1024,      -- bytes por vuelta de tmr al calcular CRC32 o copiar
+	MAX_MANIFIESTO = 8 * 1024,
+	ESPERA_REINICIO = 1000,    -- ms: deja salir la respuesta HTTP antes de reiniciar
+
+	estado        = "idle",    -- idle checking available up_to_date downloading verifying restarting error
+	manifiesto    = nil,
+	cambios       = nil,       -- archivos del manifiesto que difieren de la copia activa
+	progreso      = nil,       -- {archivo=, hechos=, total=}
+	error         = nil,
+	ocupado       = false,
+}
+
+-------------------------------------------------------------------------------------
+-- CRC32 (el mismo que zlib.crc32 en el CI). Con el módulo bit de NodeMCU, que devuelve
+-- enteros de 32 bits con signo: el resultado se normaliza con % 2^32.
+-------------------------------------------------------------------------------------
+local tabla
+
+local function crear_tabla()
+	tabla = {}
+	for i = 0, 255 do
+		local c = i
+		for _ = 1, 8 do
+			if bit.band(c, 1) == 1 then
+				c = bit.bxor(bit.rshift(c, 1), 0xEDB88320)
+			else
+				c = bit.rshift(c, 1)
+			end
+		end
+		tabla[i] = c
+	end
+end
+
+function ota.crc32_parcial(crc, datos)
+	if not tabla then crear_tabla() end
+	for i = 1, #datos do
+		crc = bit.bxor(bit.rshift(crc, 8), tabla[bit.band(bit.bxor(crc, datos:byte(i)), 0xFF)])
+	end
+	return crc
+end
+
+ota.CRC_INICIAL = 0xFFFFFFFF
+
+function ota.crc32_hex(crc)
+	local n = bit.bnot(crc) % 4294967296
+	-- en dos mitades: %x con números de más de 31 bits no es portable en Lua 5.1
+	return string.format("%04x%04x", math.floor(n / 65536), n % 65536)
+end
+
+function ota.crc32(texto)
+	return ota.crc32_hex(ota.crc32_parcial(ota.CRC_INICIAL, texto))
+end
+
+-------------------------------------------------------------------------------------
+-- utilidades
+-------------------------------------------------------------------------------------
+local function arranque()
+	return package.loaded.arranque
+end
+
+local function ruta(nombre)
+	local a = arranque()
+	return ((a and a.dir) or "") .. nombre
+end
+
+-- ejecuta fn(item, siguiente) para cada elemento, uno por vuelta de tmr, y después fin()
+local function en_serie(lista, fn, fin)
+	local i = 0
+	local function siguiente()
+		i = i + 1
+		if i > #lista then
+			return fin()
+		end
+		local t = tmr.create()
+		t:alarm(1, tmr.ALARM_SINGLE, function() fn(lista[i], siguiente) end)
+	end
+	siguiente()
+end
+
+-- CRC32 y tamaño de un archivo, de a PASO bytes por vuelta de tmr; fin(nil) si no existe
+function ota.crc32_archivo(nombre, fin)
+	local f = io.open(ruta(nombre), "rb")
+	if not f then
+		return fin(nil)
+	end
+	local crc, n = ota.CRC_INICIAL, 0
+	local t = tmr.create()
+	t:alarm(1, tmr.ALARM_AUTO, function()
+		local d = f:read(ota.PASO)
+		if d then
+			crc, n = ota.crc32_parcial(crc, d), n + #d
+			return
+		end
+		t:unregister()
+		f:close()
+		fin(ota.crc32_hex(crc), n)
+	end)
+end
+
+local function copiar(origen, destino)
+	local fi = io.open(ruta(origen), "rb")
+	local fo = fi and io.open(ruta(destino), "wb")
+	if not fo then
+		if fi then fi:close() end
+		return false
+	end
+	while true do
+		local d = fi:read(ota.PASO)
+		if not d then break end
+		fo:write(d)
+	end
+	fi:close()
+	fo:close()
+	return true
+end
+
+-- baja url a un archivo (destino) o a memoria (destino nil, hasta max bytes); fin(ok, dato)
+function ota.bajar(url, destino, fin, max)
+	local f
+	if destino then
+		f = io.open(ruta(destino), "wb")
+		if not f then
+			return fin(false, "no se pudo abrir " .. destino)
+		end
+	end
+	local partes, n = {}, 0
+	local c = http.createConnection(url, http.GET, { async = true, timeout = 20000 })
+	c:on("data", function(codigo, d)
+		if codigo ~= 200 then -- cuerpo de la redirección: no es el archivo
+			return
+		end
+		n = n + #d
+		if f then
+			f:write(d)
+		elseif n <= max then
+			partes[#partes + 1] = d
+		end
+	end)
+	c:on("complete", function(codigo)
+		if f then f:close() end
+		ota._conexion = nil
+		if codigo ~= 200 then
+			return fin(false, "http " .. tostring(codigo) .. " " .. url)
+		end
+		if not f and n > max then
+			return fin(false, "respuesta demasiado grande: " .. url)
+		end
+		fin(true, f and n or table.concat(partes))
+	end)
+	ota._conexion = c -- que el recolector no cierre la conexión a mitad de camino
+	c:request()
+end
+
+local function fallar(mensaje)
+	ota.estado, ota.error, ota.ocupado, ota.progreso = "error", mensaje, false, nil
+	log.addError("ota", mensaje)
+end
+
+-- solo nombres planos .lua: el manifiesto no puede escribir fuera de la copia
+local function manifiesto_valido(m)
+	if type(m) ~= "table" or type(m.version) ~= "string" or not m.version:match("^[%w_.%-]+$")
+		or type(m.files) ~= "table" or #m.files == 0 then
+		return false
+	end
+	local hay_main = false
+	for _, a in ipairs(m.files) do
+		if type(a) ~= "table" or type(a.name) ~= "string" or not a.name:match("^[%w_%-]+%.lua$")
+			or type(a.size) ~= "number" or type(a.crc32) ~= "string" or not a.crc32:match("^%x%x%x%x%x%x%x%x$") then
+			return false
+		end
+		a.crc32 = a.crc32:lower()
+		hay_main = hay_main or a.name == "main.lua"
+	end
+	return hay_main
+end
+
+-------------------------------------------------------------------------------------
+-- @function check	baja el manifiesto y busca qué archivos difieren de la copia activa
+-- @param version	nil: el último release; o el tag de un release puntual
+-------------------------------------------------------------------------------------
+function ota.check(version)
+	local a = arranque()
+	if not a then return false, "sin arranque A/B" end
+	if ota.ocupado then return false, "ocupado" end
+	ota.ocupado, ota.estado, ota.error, ota.manifiesto, ota.cambios = true, "checking", nil, nil, nil
+	local url = version and (ota.REPO .. "/download/" .. version .. "/manifest.json")
+		or (ota.REPO .. "/latest/download/manifest.json")
+	ota.bajar(url, nil, function(ok, texto)
+		if not ok then return fallar(texto) end
+		local bien, m = pcall(sjson.decode, texto)
+		if not (bien and manifiesto_valido(m)) then return fallar("manifiesto inválido") end
+		local cambios = {}
+		-- se calculan los CRC aunque la versión coincida: pudieron subir archivos por cable
+		en_serie(m.files, function(archivo, siguiente)
+			ota.crc32_archivo(a.copia .. "/" .. archivo.name, function(crc, n)
+				if crc ~= archivo.crc32 or n ~= archivo.size then
+					cambios[#cambios + 1] = archivo.name
+				end
+				siguiente()
+			end)
+		end, function()
+			ota.manifiesto, ota.cambios = m, cambios
+			local misma = a.version(a.copia).version == m.version
+			ota.estado = (#cambios == 0 and misma) and "up_to_date" or "available"
+			ota.ocupado = false
+		end)
+	end, ota.MAX_MANIFIESTO)
+	return true
+end
+
+-------------------------------------------------------------------------------------
+-- @function apply	llena la copia inactiva con la versión del manifiesto y la arranca en prueba
+-------------------------------------------------------------------------------------
+function ota.apply()
+	local a = arranque()
+	if not a then return false, "sin arranque A/B" end
+	if ota.ocupado then return false, "ocupado" end
+	if ota.estado ~= "available" or not ota.manifiesto then return false, "primero /ota/check" end
+	if a.modo == "prueba" then return false, "hay una versión en prueba" end
+
+	local m, activa = ota.manifiesto, a.copia
+	local destino = a.otra(activa)
+	local distintos = {}
+	for _, nombre in ipairs(ota.cambios) do distintos[nombre] = true end
+	ota.ocupado, ota.estado, ota.error = true, "downloading", nil
+
+	-- la copia inactiva se vacía: no quedan archivos de otra versión
+	for nombre in pairs(file.list()) do
+		if nombre:sub(1, 2) == destino .. "/" then
+			file.remove(ruta(nombre))
+		end
+	end
+
+	local hechos = 0
+	en_serie(m.files, function(archivo, siguiente)
+		hechos = hechos + 1
+		ota.progreso = { archivo = archivo.name, hechos = hechos, total = #m.files }
+		local nuevo = destino .. "/" .. archivo.name
+		if not distintos[archivo.name] then
+			if not copiar(activa .. "/" .. archivo.name, nuevo) then
+				return fallar("no se pudo copiar " .. archivo.name)
+			end
+			return siguiente()
+		end
+		ota.bajar(ota.REPO .. "/download/" .. m.version .. "/" .. archivo.name, nuevo, function(ok, err)
+			if not ok then return fallar(err) end
+			siguiente()
+		end)
+	end, function()
+		ota.estado, hechos = "verifying", 0
+		en_serie(m.files, function(archivo, siguiente)
+			hechos = hechos + 1
+			ota.progreso = { archivo = archivo.name, hechos = hechos, total = #m.files }
+			ota.crc32_archivo(destino .. "/" .. archivo.name, function(crc, n)
+				if crc ~= archivo.crc32 or n ~= archivo.size then
+					return fallar("verificación de " .. archivo.name .. ": " .. tostring(crc) .. "/" .. tostring(n))
+				end
+				siguiente()
+			end)
+		end, function()
+			local f = io.open(ruta(destino .. "/version.json"), "w")
+			if not f then return fallar("no se pudo escribir version.json") end
+			f:write(sjson.encode({ version = m.version, sha = m.sha }))
+			f:close()
+			-- config.json de la copia activa, para restaurarla si se vuelve atrás
+			a.guardar_config(activa)
+			local e = a.estado
+			e.prueba, e.motivo = destino, nil
+			if not a.guardar_estado(e) then return fallar("no se pudo escribir boot.json") end
+			ota.estado, ota.progreso = "restarting", nil
+			print("[OTA] " .. m.version .. " en " .. destino .. "/: reinicia en prueba")
+			tmr.create():alarm(ota.ESPERA_REINICIO, tmr.ALARM_SINGLE, function() node.restart() end)
+		end)
+	end)
+	return true
+end
+
+-------------------------------------------------------------------------------------
+-- @function rollback	vuelve a la otra copia (también durante la prueba) y reinicia
+-------------------------------------------------------------------------------------
+function ota.rollback()
+	local a = arranque()
+	if not a then return false, "sin arranque A/B" end
+	if ota.ocupado then return false, "ocupado" end
+	if not file.exists(ruta(a.otra(a.copia) .. "/" .. a.MAIN)) then
+		return false, "la otra copia no tiene firmware"
+	end
+	ota.ocupado, ota.estado = true, "restarting"
+	tmr.create():alarm(ota.ESPERA_REINICIO, tmr.ALARM_SINGLE, function() a.volver("manual") end)
+	return true
+end
+
+function ota.info()
+	local a = arranque()
+	if not a then
+		return { estado = "error", error = "sin arranque A/B" }
+	end
+	local e, m = a.estado or {}, ota.manifiesto
+	return {
+		estado     = ota.estado,
+		activo     = a.copia,
+		modo       = a.modo,
+		instalada  = a.version(a.copia),
+		anterior   = a.version(a.otra(a.copia)),
+		disponible = m and { version = m.version, sha = m.sha } or nil,
+		cambios    = ota.cambios,
+		progreso   = ota.progreso,
+		error      = ota.error,
+		ultimo     = e.ultimo,
+		motivo     = e.motivo,
+		rechazada  = e.rechazada,
+	}
+end
+
+-------------------------------------------------------------------------------------
+-- API
+-------------------------------------------------------------------------------------
+local function respuesta(ok, err)
+	if ok then
+		return { status = "202 Accepted", type = "application/json", body = sjson.encode(ota.info()) }
+	end
+	return { status = "409 Conflict", type = "application/json", body = sjson.encode({ error = err }) }
+end
+
+function ota.init()
+	httpd.dynamic(httpd.GET, "/ota", function()
+		return { status = "200 OK", type = "application/json", body = sjson.encode(ota.info()) }
+	end)
+	httpd.dynamic(httpd.POST, "/ota/check", function(req)
+		local version
+		local ok, cuerpo = pcall(function() return sjson.decode(req.getbody()) end)
+		if ok and type(cuerpo) == "table" and type(cuerpo.version) == "string"
+			and cuerpo.version:match("^[%w_.%-]+$") then
+			version = cuerpo.version
+		end
+		return respuesta(ota.check(version))
+	end)
+	httpd.dynamic(httpd.POST, "/ota/apply", function() return respuesta(ota.apply()) end)
+	httpd.dynamic(httpd.POST, "/ota/rollback", function() return respuesta(ota.rollback()) end)
+	log.milestone("ota_ok")
+end
+
+return ota

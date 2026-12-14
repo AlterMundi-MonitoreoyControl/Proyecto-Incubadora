@@ -29,7 +29,7 @@ local M = {
 	PERIODO       = 10,           -- s entre revisiones del guardián
 	TIEMPO_MINIMO = 10 * 60,      -- s que la copia nueva tiene que funcionar antes de confirmarse
 	TIEMPO_MAXIMO = 25 * 60,      -- s: si no se confirmó, se vuelve a la copia anterior
-	HITOS         = { "api_ok", "temperatura_ok", "rotacion_ok" },
+	HITOS         = { "api_ok", "ota_ok", "temperatura_ok", "rotacion_ok" },
 	-- categorías de log.addError que hacen fallar la prueba
 	CRITICOS      = { temperature = true, rotation = true, sensors = true },
 	-- mensajes de esas categorías que no la hacen fallar

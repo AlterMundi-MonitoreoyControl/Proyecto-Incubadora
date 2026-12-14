@@ -167,7 +167,7 @@ describe("arranque A/B", function()
         instalar("B", "1.2")
         a.guardar_estado({ activo = "A", prueba = "B" })
         a.iniciar()
-        LOG_FALSO.milestones = { api_ok = 1, temperatura_ok = 1, rotacion_ok = 1 }
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1, temperatura_ok = 1, rotacion_ok = 1 }
         tic(2)
         assert.are.equal("A", estado().activo) -- todavía no pasó el tiempo mínimo
         tic(1)
@@ -182,7 +182,7 @@ describe("arranque A/B", function()
         instalar("B", "1.2")
         a.guardar_estado({ activo = "A", prueba = "B" })
         a.iniciar()
-        LOG_FALSO.milestones = { api_ok = 1, temperatura_ok = 1 }
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1, temperatura_ok = 1 }
         tic(6)
         assert.are.equal(1, reinicios)
         assert.are.equal("timeout: faltan rotacion_ok", estado().motivo)
@@ -194,7 +194,7 @@ describe("arranque A/B", function()
         instalar("B", "1.2")
         a.guardar_estado({ activo = "A", prueba = "B" })
         a.iniciar()
-        LOG_FALSO.milestones = { api_ok = 1, temperatura_ok = 1 }
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1, temperatura_ok = 1 }
         tic(3)
         assert.are.equal("B", estado().activo)
     end)

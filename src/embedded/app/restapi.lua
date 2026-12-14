@@ -199,6 +199,8 @@ function restapi.init_module(incubator_object,configurator_object)
 	httpd.dynamic(httpd.POST, "/actuation", restapi.do_actuation)
 	-- alias por compatibilidad con versiones anteriores de la app
 	httpd.dynamic(httpd.POST, "/rotation", restapi.do_actuation)
+	-- actualización remota: /ota, /ota/check, /ota/apply, /ota/rollback
+	require("ota").init()
 
 end
 

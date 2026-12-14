@@ -1,8 +1,9 @@
 # Actualización remota de los archivos Lua (OTA)
 
 > Estado: **en implementación**. Hechos: opción `rotation_enabled` (placa y app), `log.on_error` /
-> `log.milestone` con los hitos, arranque estable A/B (`boot/`) y `tools/subir_placa.py` adaptado.
-> Falta: CI del manifiesto, `ota.lua` con CRC32 y la pantalla de firmware de la app.
+> `log.milestone` con los hitos, arranque estable A/B (`boot/`), `tools/subir_placa.py` adaptado,
+> CI del manifiesto (`tools/manifiesto.py`, `.github/workflows/release-firmware-lua.yml`) y
+> `app/ota.lua` con CRC32. Falta: la pantalla de firmware de la app y probar en una placa real.
 >
 > Guía de uso (subir por cable, `--prueba`, actualizar desde la app): [guia-subir-y-actualizar.md](guia-subir-y-actualizar.md). Este documento describe cómo la incubadora
 > se actualiza sola desde un release de GitHub, cómo prueba el firmware nuevo y cómo vuelve
@@ -23,9 +24,9 @@
 | Tema | Situación actual |
 |---|---|
 | Firmware | NodeMCU ESP32, Lua 5.1 (`CONFIG_LUA_VERSION_51`), números de punto flotante |
-| Módulos C útiles | `http` (HTTPS con el paquete de certificados de mbedTLS), `bit`, `file`, `sjson`, `tmr`, `httpd` |
+| Módulos C útiles | `http` (HTTPS), `bit`, `file`, `sjson`, `tmr`, `httpd` |
 | Módulos que **no** están | `crypto` y `encoder`: los hashes se calculan en Lua |
-| Almacenamiento | SPIFFS de ~13 MB (`partitions-16MiB.csv`), sobra espacio para dos copias del firmware |
+| Almacenamiento | Particiones definidas en CSV, para las variantes de 16 MB (`partitions-16MiB.csv`) y de 4 MB. Los `.lua` del firmware suman ~110 KB por copia; se bajan archivo por archivo |
 | Archivos actuales | `init.lua`, `credentials.lua`, `incubatorController.lua`, `incubator.lua`, `restapi.lua`, `configurator.lua`, `wifiinit.lua`, `SendToGrafana.lua`, `log.lua`, `deque.lua`, `bme280.lua` |
 | httpd | las rutas dinámicas responden de forma sincrónica: las tareas largas se disparan con un POST y su estado se consulta con un GET (como `/wifi`) |
 
@@ -201,6 +202,7 @@ tampoco emite los hitos, se vence el tiempo y vuelve a A. Los hitos se emiten co
 | `temperatura_ok` | `temp_control`, en `"[T] temperature is increasing properly"` o cuando la temperatura está entre `min_temp` y `max_temp` |
 | `rotacion_ok` | `stop_rot`, con `"rotation working :)"`: los reeds confirmaron el movimiento (pasa ya en la calibración del arranque) |
 | `api_ok` | después de `apiserver.init_module(...)` |
+| `ota_ok` | `ota.init()`, al registrar las rutas `/ota/*`: una versión que ya no puede actualizarse no se confirma |
 
 **Condición de confirmación**: llegaron todos los hitos requeridos, pasó un tiempo mínimo de
 prueba (`TIEMPO_MINIMO`, 10 min) y no hubo errores críticos. El tiempo mínimo cubre, por ejemplo,
@@ -244,7 +246,7 @@ error crítico que provocó el reinicio (por ejemplo `rotation: sensors not acti
 
 | Ruta | Efecto |
 |---|---|
-| `POST /ota/check` | baja el manifiesto y calcula el CRC32 de los archivos locales (en segundo plano) |
+| `POST /ota/check` | baja el manifiesto y calcula el CRC32 de los archivos locales (en segundo plano). Cuerpo opcional `{"version":"v3"}`: un release puntual (por ejemplo una pre-release) en lugar del último. El repositorio no se puede cambiar |
 | `GET /ota` | estado, versiones y lista de archivos distintos |
 | `POST /ota/apply` | llena la copia inactiva, verifica, marca la prueba y reinicia |
 | `POST /ota/rollback` | vuelve a la otra copia |

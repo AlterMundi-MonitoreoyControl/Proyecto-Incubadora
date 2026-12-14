@@ -1,0 +1,37 @@
+name: Publicar firmware Lua en el release
+
+# Sube a cada release los .lua del firmware y el manifest.json que usa la actualización remota
+# de la placa (src/embedded/app/ota.lua, doc/actualizacion-remota.md).
+# Para volver a publicar un release que se pisó (tag movido): Actions > este workflow > Run
+# workflow, con el tag. Los archivos existentes se reemplazan.
+
+on:
+  release:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag del release'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Checkout del tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Armar manifiesto y archivos
+        run: python3 src/embedded/tools/manifiesto.py --version "$TAG" --salida dist
+
+      - name: Subir al release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"

@@ -10,10 +10,9 @@ cada decisión están en [actualizacion-remota.md](actualizacion-remota.md).
 > | Subir por cable con `tools/subir_placa.py` (copias A/B, `credentials.lua` intacto) | disponible |
 > | Probar firmware nuevo por cable con vuelta atrás automática (`--prueba`) | disponible |
 > | Desactivar la rotación desde la app | disponible |
-> | Publicar versiones para actualización remota (CI del release) | pendiente |
-> | Actualizar desde la app (pantalla de firmware) | pendiente |
->
-> Las secciones de las partes pendientes describen cómo van a funcionar.
+> | Publicar versiones para actualización remota (CI del release) | disponible |
+> | Actualizar por la API de la placa (`/ota/*`) | disponible, sin probar en placa |
+> | Actualizar desde la app (Configuraciones > Firmware) | disponible, sin probar en placa |
 
 ## Cómo está organizada la placa
 
@@ -109,8 +108,8 @@ tools/subir_placa.py --puerto /dev/ttyUSB0 --prueba
 - El firmware se sube a la **otra** copia (si la activa es `A/`, va a `B/`), se guarda una copia de
   `config.json` y la placa arranca la copia nueva **en prueba**.
 - La copia nueva se confirma sola cuando:
-  - el firmware marcó los hitos `api_ok`, `temperatura_ok` y `rotacion_ok` (este último solo si la
-    rotación está habilitada en la configuración);
+  - el firmware marcó los hitos `api_ok`, `ota_ok`, `temperatura_ok` y `rotacion_ok` (este último
+    solo si la rotación está habilitada en la configuración);
   - pasaron 10 minutos;
   - no hubo errores críticos (temperatura, rotación o sensores).
 - Si pasa cualquiera de estas cosas, la placa reinicia y **vuelve sola a la copia anterior**,
@@ -180,7 +179,7 @@ Los tiempos y la lista de errores críticos están al principio de `boot/arranqu
 ## Reglas para que el firmware se pueda probar
 
 - **No borrar los hitos.** `log.milestone("temperatura_ok")`, `"rotacion_ok"` y `"api_ok"` en
-  `incubatorController.lua` son los que confirman la copia nueva. Sin ellos, toda actualización
+  `incubatorController.lua`, y `"ota_ok"` en `ota.lua`, son los que confirman la copia nueva. Sin ellos, toda actualización
   vuelve atrás por timeout.
 - **Reportar las fallas con `log.addError`** en las categorías `temperature`, `rotation` o
   `sensors`. El guardián no tiene chequeos propios: solo se entera de lo que el firmware reporta.
@@ -191,21 +190,37 @@ Los tiempos y la lista de errores críticos están al principio de `boot/arranqu
   el firmware NodeMCU por cable.
 - **Cambios en `config.json`**: agregar el valor por defecto en `configurator.DEFAULTS` y, si
   cambia un valor existente, una migración en `configurator.MIGRACIONES`. Si se vuelve atrás, se
-  restaura la copia de `config.json` anterior a la prueba.
+  restaura la copia de `config.json` anterior a la prueba, salvo las claves `tray_*` (fechas y
+  estadísticas de los lotes), que se conservan.
 
-## Publicar una versión para actualización remota (pendiente)
+## Publicar una versión para actualización remota
 
 1. Probá la versión por cable con `--prueba` en al menos una incubadora.
 2. Hacé merge a `main` y creá un **release** en GitHub con el número de versión como tag (por
-   ejemplo `1.2`).
-3. El CI agrega al release, además del APK:
+   ejemplo `v3`). El tag es la versión: la placa baja los archivos de `releases/download/<tag>/`.
+3. El workflow `release-firmware-lua.yml` agrega al release, además del APK:
    - `manifest.json`: versión, commit y la lista de archivos con su tamaño y CRC32;
    - los `.lua` del firmware, siguiendo `require`/`dofile` desde `main.lua`;
    - `credentials.lua` queda excluido.
-4. Las incubadoras ven la versión nueva como "disponible" en la app.
+4. Las incubadoras ven la versión nueva como "disponible".
 
-Para probar en pocas incubadoras antes de publicar, marcá el release como **pre-release**: las
-placas solo leen el último release publicado (`releases/latest`), que no incluye las pre-releases.
+Para ver localmente qué se va a publicar: `tools/manifiesto.py --version v3 --salida /tmp/dist`.
+
+### Probar con una pre-release
+
+Las placas leen el último release publicado (`releases/latest`), que no incluye las pre-releases.
+Para probar en una incubadora antes de publicar:
+
+1. Creá el release como **pre-release** (por ejemplo `v3`).
+2. Pedile a la placa esa versión explícitamente:
+   ```bash
+   curl -X POST http://<ip-de-la-incu>/ota/check -d '{"version":"v3"}'
+   curl http://<ip-de-la-incu>/ota            # esperar "estado":"available" y ver "cambios"
+   curl -X POST http://<ip-de-la-incu>/ota/apply
+   curl http://<ip-de-la-incu>/ota            # progreso; después reinicia en prueba
+   ```
+3. Si movés el tag (pisás la versión), volvé a publicar los archivos: en GitHub, **Actions >
+   Publicar firmware Lua en el release > Run workflow**, con el tag. Reemplaza los que había.
 
 ---
 
@@ -221,19 +236,19 @@ Si tu incubadora no tiene volteo, o querés apagarlo:
 En la pantalla de inicio, el estado de rotación pasa a **Desactivada**. Para volver a usarla,
 prendé el interruptor: la rotación arranca sola, sin reiniciar.
 
-## Actualizar el firmware (pendiente)
+## Actualizar el firmware
 
 Necesitás que la incubadora esté conectada a internet por WiFi.
 
-1. Entrá a la pantalla **Firmware**. Muestra la versión instalada y la anterior.
+1. Entrá a **Configuraciones > Firmware**. Muestra la versión instalada y la anterior.
 2. Tocá **Buscar actualización**. La incubadora compara sus archivos con la última versión
    publicada; tarda unos segundos.
 3. Si hay una versión nueva, aparece cuántos archivos cambian. Tocá **Actualizar**.
 4. La incubadora baja los archivos, los verifica y se reinicia con la versión nueva **en prueba**.
 5. Durante la prueba, de 10 a 25 minutos:
    - la incubadora sigue controlando temperatura, humedad y volteo;
-   - **no cambies la configuración**: los cambios se perderían si la prueba falla (la app no lo
-     permite mientras dure la prueba);
+   - podés cargar fechas y estadísticas de las bandejas: se conservan aunque la prueba falle. Los
+     cambios de configuración (temperaturas, etc.) sí se pierden si la prueba falla;
    - si se corta la luz, no pasa nada grave: vuelve a la versión anterior y podés reintentar.
 6. Resultado:
    - **Actualización confirmada**: listo.
@@ -247,8 +262,8 @@ Aunque la actualización se haya confirmado, si notás que algo no funciona bien
 
 1. En **Firmware**, tocá **Volver a la versión anterior**.
 2. La app avisa que **se restaura la configuración que tenías antes de actualizar**: los cambios
-   que hiciste después (temperaturas, fechas de bandejas, ...) se pierden. Anotalos antes si los
-   necesitás.
+   que hiciste después (temperaturas, ...) se pierden. Las fechas y estadísticas de las bandejas
+   se conservan.
 3. La incubadora se reinicia con la versión anterior.
 
 Reportá el problema a quien mantiene el firmware, con el motivo que muestra la app si lo hay.
