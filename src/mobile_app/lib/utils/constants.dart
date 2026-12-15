@@ -6,6 +6,7 @@ class ApiConstants {
   static String actualEndPoint = '/actual';
   static String wifiEndPoint = '/wifi';
   static String configEndPoint = '/config';
+  static String otaEndPoint = '/ota';
   
   static String getGrafanaUrl(String incubadoraId) {
       return 'https://grafana.altermundi.net/d/2ebcKhKHz/visor-incubadoras-librepollo?orgId=2&refresh=5s&var-incubadora=$incubadoraId&kiosk';

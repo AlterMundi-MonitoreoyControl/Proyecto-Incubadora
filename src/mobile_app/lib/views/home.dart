@@ -9,6 +9,7 @@ import 'package:incubapp_lite/views/counter_home.dart';
 import 'package:incubapp_lite/views/graf_home.dart';
 import 'package:incubapp_lite/models/config_model.dart';
 import 'package:incubapp_lite/views/rotation_home.dart';
+import 'package:incubapp_lite/views/firmware_home.dart';
 
 
 class Home extends StatefulWidget {
@@ -508,6 +509,14 @@ class _HomeState extends State<Home> {
               ListTile(
                 title: Text('HASH NOTIFY'),
                 subtitle: Text('${_configModel?.hash ?? 0}')
+              ),
+              ListTile(
+                leading: const Icon(Icons.system_update),
+                title: const Text('FIRMWARE'),
+                subtitle: const Text('Versión instalada y actualizaciones'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const FirmwareScreen())),
               ),
           ],
         ),
