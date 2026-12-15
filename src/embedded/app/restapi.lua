@@ -177,7 +177,9 @@ function restapi.init_module(incubator_object,configurator_object)
 	print("starting server .. fyi maxtemp " .. restapi.incubator.max_temp)
 	httpd.start({
 		webroot = "web",
-		auto_index = httpd.INDEX_ALL
+		auto_index = httpd.INDEX_ALL,
+		-- por defecto son 20, contando las de archivos estáticos: las que no entran dan 404 sin avisar
+		max_handlers = 32
 	})
 
 	local function config_get_handler(req)

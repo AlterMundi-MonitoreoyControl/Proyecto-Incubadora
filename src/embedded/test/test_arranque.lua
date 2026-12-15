@@ -222,6 +222,33 @@ describe("arranque A/B", function()
         assert.are.equal("sensors: Failed to start bme,123", estado().motivo)
     end)
 
+    it("prueba sin_hardware: ignora sensores, temperatura y rotación y se confirma", function()
+        instalar("B", "1.2")
+        LOG_FALSO.errors.sensors = { "Failed to start bme,123" }
+        a.guardar_estado({ activo = "A", prueba = "B", sin_hardware = true })
+        a.iniciar()
+        LOG_FALSO.addError("temperature", "fuera de rango")
+        LOG_FALSO.addError("rotation", "sin sensores")
+        assert.are.equal(0, reinicios)
+        assert.is_nil(estado().sin_hardware) -- no alcanza a la próxima prueba
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1 }
+        tic(2)
+        assert.are.equal("A", estado().activo) -- el tiempo mínimo se respeta igual
+        tic(1)
+        assert.are.equal("B", estado().activo)
+        assert.are.equal("ok", estado().ultimo)
+    end)
+
+    it("prueba sin_hardware: igual exige que funcionen la API y la actualización", function()
+        instalar("B", "1.2")
+        a.guardar_estado({ activo = "A", prueba = "B", sin_hardware = true })
+        a.iniciar()
+        LOG_FALSO.milestones = { api_ok = 1 }
+        tic(6)
+        assert.are.equal(1, reinicios)
+        assert.are.equal("timeout: faltan ota_ok", estado().motivo)
+    end)
+
     it("un error de carga en B reinicia y el próximo arranque vuelve a A", function()
         instalar("B", "1.2", "error('sintaxis rota')")
         a.guardar_estado({ activo = "A", prueba = "B" })

@@ -40,7 +40,11 @@ _G.tmr = {
     ALARM_SINGLE = 0, ALARM_AUTO = 1,
     create = function()
         local t = {}
-        function t:alarm(_, modo, fn) self.modo, self.fn, self.activo = modo, fn, true; pendientes[#pendientes + 1] = self end
+        function t:alarm(ms, modo, fn)
+            assert(ms >= 10, "en la placa un timer de menos de 10 ms (1 tick) la reinicia")
+            assert(modo == 0 or ms >= 1000, "un timer AUTO rápido acumula disparos que siguen vivos después de unregister")
+            self.modo, self.fn, self.activo = modo, fn, true; pendientes[#pendientes + 1] = self
+        end
         function t:unregister() self.activo = false end
         return t
     end
@@ -67,7 +71,7 @@ _G.http = {
         function c:on(ev, fn) cb[ev] = fn end
         function c:request()
             pedidos[#pedidos + 1] = url
-            tmr.create():alarm(1, 0, function()
+            tmr.create():alarm(10, 0, function()
                 local cuerpo = SERVIDOR[url]
                 if url:find("/latest/", 1, true) then cb.data(302, "<html>redirect</html>") end
                 if not cuerpo then return cb.complete(404) end
@@ -134,7 +138,7 @@ describe("ota", function()
         a = require("arranque")
         a.dir = dir
         ota = require("ota")
-        ota.ESPERA_REINICIO = 1
+        ota.ESPERA_REINICIO = 10
 
         -- placa con la versión v2 confirmada en A
         release = { ["main.lua"] = "dofile('x')", ["incubator.lua"] = string.rep("incubadora v2\n", 300),
@@ -280,5 +284,20 @@ describe("ota", function()
         correr()
         assert.are.equal(REPO .. "/latest/download/manifest.json", pedidos[#pedidos])
         assert.are.equal("409 Conflict", rutas["POST /ota/apply"]().status)
+    end)
+
+    it("apply por la API: sin_hardware llega a boot.json solo si se pide", function()
+        ota.init()
+        for _, caso in ipairs({ { '{"sin_hardware":true}', true }, { "{}", nil }, { nil, nil } }) do
+            publicar("v3", { ["main.lua"] = "main v3" }, true)
+            a.modo, ota.ocupado = "normal", false
+            ota.check(); correr()
+            local r = rutas["POST /ota/apply"]({ getbody = function() return caso[1] end })
+            assert.are.equal("202 Accepted", r.status)
+            correr()
+            local e = sjson.decode(leer("boot.json"))
+            assert.are.equal("B", e.prueba)
+            assert.are.equal(caso[2], e.sin_hardware)
+        end
     end)
 end)

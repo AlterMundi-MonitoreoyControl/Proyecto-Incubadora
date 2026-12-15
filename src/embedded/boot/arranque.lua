@@ -30,6 +30,8 @@ local M = {
 	TIEMPO_MINIMO = 10 * 60,      -- s que la copia nueva tiene que funcionar antes de confirmarse
 	TIEMPO_MAXIMO = 25 * 60,      -- s: si no se confirmó, se vuelve a la copia anterior
 	HITOS         = { "api_ok", "ota_ok", "temperatura_ok", "rotacion_ok" },
+	-- hitos que dependen de sensores y motores: no se exigen en una prueba sin_hardware
+	HITOS_HARDWARE = { temperatura_ok = true, rotacion_ok = true },
 	-- categorías de log.addError que hacen fallar la prueba
 	CRITICOS      = { temperature = true, rotation = true, sensors = true },
 	-- mensajes de esas categorías que no la hacen fallar
@@ -41,6 +43,7 @@ local M = {
 	modo          = nil,          -- "normal" | "prueba"
 	estado        = nil,          -- contenido de boot.json
 	transcurrido  = 0,            -- s de prueba
+	sin_hardware  = false,        -- prueba pedida para una placa sin sensores o con uno roto
 }
 
 local function ruta(nombre)
@@ -184,6 +187,8 @@ end
 function M.decidir(e)
 	if e.prueba then
 		e.probando, e.prueba, e.motivo = e.prueba, nil, nil
+		-- vale solo para esta prueba: se borra de boot.json para que no alcance a la siguiente
+		M.sin_hardware, e.sin_hardware = e.sin_hardware == true, nil
 		M.guardar_estado(e)
 		return e.probando, "prueba"
 	end
@@ -232,7 +237,7 @@ function M.fallar(motivo)
 end
 
 function M.critico(tipo, mensaje)
-	if not M.CRITICOS[tipo] then
+	if M.sin_hardware or not M.CRITICOS[tipo] then
 		return false
 	end
 	for _, patron in ipairs(M.IGNORADOS) do
@@ -249,7 +254,8 @@ function M.hitos_requeridos()
 	local cfg = leer_json(M.CONFIG) or {}
 	local requeridos = {}
 	for _, h in ipairs(M.HITOS) do
-		if not (h == "rotacion_ok" and cfg.rotation_enabled == false) then
+		if not (h == "rotacion_ok" and cfg.rotation_enabled == false)
+			and not (M.sin_hardware and M.HITOS_HARDWARE[h]) then
 			requeridos[#requeridos + 1] = h
 		end
 	end

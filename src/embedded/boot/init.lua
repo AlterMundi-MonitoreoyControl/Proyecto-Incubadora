@@ -4,6 +4,10 @@
 
 -- Arranque estable: se instala por cable y no se actualiza a distancia.
 -- Elige la copia del firmware (A/ o B/) y la prueba de forma segura: ver arranque.lua.
+-- Ahorro de RAM: no guardar los nombres de variables locales (los errores siguen mostrando la
+-- línea). Solo afecta a lo que se carga después, por eso va antes que todo.
+if node.stripdebug then node.stripdebug(2) end
+
 package.path = "?.lua"
 
 -- Pines en estado seguro antes de correr cualquier copia: así no depende de que el firmware

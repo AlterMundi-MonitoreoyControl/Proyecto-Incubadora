@@ -19,6 +19,7 @@
 local ota = {
 	REPO          = "https://github.com/AlterMundi-MonitoreoyControl/Proyecto-Incubadora/releases",
 	PASO          = 1024,      -- bytes por vuelta de tmr al calcular CRC32 o copiar
+	PAUSA         = 20,        -- ms entre pasos; menos de 10 ms es 0 ticks (FREERTOS_HZ=100) y la placa se reinicia
 	MAX_MANIFIESTO = 8 * 1024,
 	ESPERA_REINICIO = 1000,    -- ms: deja salir la respuesta HTTP antes de reiniciar
 
@@ -92,7 +93,7 @@ local function en_serie(lista, fn, fin)
 			return fin()
 		end
 		local t = tmr.create()
-		t:alarm(1, tmr.ALARM_SINGLE, function() fn(lista[i], siguiente) end)
+		t:alarm(ota.PAUSA, tmr.ALARM_SINGLE, function() fn(lista[i], siguiente) end)
 	end
 	siguiente()
 end
@@ -104,17 +105,20 @@ function ota.crc32_archivo(nombre, fin)
 		return fin(nil)
 	end
 	local crc, n = ota.CRC_INICIAL, 0
+	-- SINGLE rearmado y no AUTO: si un paso tarda más que PAUSA, los disparos de un AUTO se
+	-- acumulan en la cola del firmware y después de unregister usan el timer ya liberado (PANIC)
 	local t = tmr.create()
-	t:alarm(1, tmr.ALARM_AUTO, function()
+	local function paso()
 		local d = f:read(ota.PASO)
 		if d then
 			crc, n = ota.crc32_parcial(crc, d), n + #d
+			t:alarm(ota.PAUSA, tmr.ALARM_SINGLE, paso)
 			return
 		end
-		t:unregister()
 		f:close()
 		fin(ota.crc32_hex(crc), n)
-	end)
+	end
+	t:alarm(ota.PAUSA, tmr.ALARM_SINGLE, paso)
 end
 
 local function copiar(origen, destino)
@@ -230,8 +234,9 @@ end
 
 -------------------------------------------------------------------------------------
 -- @function apply	llena la copia inactiva con la versión del manifiesto y la arranca en prueba
+-- sin_hardware = true: la prueba no exige temperatura ni rotación (placa sin sensores o con uno roto)
 -------------------------------------------------------------------------------------
-function ota.apply()
+function ota.apply(sin_hardware)
 	local a = arranque()
 	if not a then return false, "sin arranque A/B" end
 	if ota.ocupado then return false, "ocupado" end
@@ -286,6 +291,7 @@ function ota.apply()
 			a.guardar_config(activa)
 			local e = a.estado
 			e.prueba, e.motivo = destino, nil
+			e.sin_hardware = sin_hardware == true or nil
 			if not a.guardar_estado(e) then return fallar("no se pudo escribir boot.json") end
 			ota.estado, ota.progreso = "restarting", nil
 			print("[OTA] " .. m.version .. " en " .. destino .. "/: reinicia en prueba")
@@ -320,6 +326,7 @@ function ota.info()
 		estado     = ota.estado,
 		activo     = a.copia,
 		modo       = a.modo,
+		sin_hardware = a.modo == "prueba" and a.sin_hardware or nil,
 		instalada  = a.version(a.copia),
 		anterior   = a.version(a.otra(a.copia)),
 		disponible = m and { version = m.version, sha = m.sha } or nil,
@@ -342,20 +349,26 @@ local function respuesta(ok, err)
 	return { status = "409 Conflict", type = "application/json", body = sjson.encode({ error = err }) }
 end
 
+-- cuerpo JSON del pedido; {} si no hay o no es válido
+local function leer_cuerpo(req)
+	local ok, cuerpo = pcall(function() return sjson.decode(req.getbody()) end)
+	return ok and type(cuerpo) == "table" and cuerpo or {}
+end
+
 function ota.init()
 	httpd.dynamic(httpd.GET, "/ota", function()
 		return { status = "200 OK", type = "application/json", body = sjson.encode(ota.info()) }
 	end)
 	httpd.dynamic(httpd.POST, "/ota/check", function(req)
-		local version
-		local ok, cuerpo = pcall(function() return sjson.decode(req.getbody()) end)
-		if ok and type(cuerpo) == "table" and type(cuerpo.version) == "string"
-			and cuerpo.version:match("^[%w_.%-]+$") then
-			version = cuerpo.version
+		local version = leer_cuerpo(req).version
+		if type(version) ~= "string" or not version:match("^[%w_.%-]+$") then
+			version = nil
 		end
 		return respuesta(ota.check(version))
 	end)
-	httpd.dynamic(httpd.POST, "/ota/apply", function() return respuesta(ota.apply()) end)
+	httpd.dynamic(httpd.POST, "/ota/apply", function(req)
+		return respuesta(ota.apply(leer_cuerpo(req).sin_hardware == true))
+	end)
 	httpd.dynamic(httpd.POST, "/ota/rollback", function() return respuesta(ota.rollback()) end)
 	log.milestone("ota_ok")
 end

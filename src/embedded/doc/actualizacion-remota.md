@@ -248,7 +248,7 @@ error crítico que provocó el reinicio (por ejemplo `rotation: sensors not acti
 |---|---|
 | `POST /ota/check` | baja el manifiesto y calcula el CRC32 de los archivos locales (en segundo plano). Cuerpo opcional `{"version":"v3"}`: un release puntual (por ejemplo una pre-release) en lugar del último. El repositorio no se puede cambiar |
 | `GET /ota` | estado, versiones y lista de archivos distintos |
-| `POST /ota/apply` | llena la copia inactiva, verifica, marca la prueba y reinicia |
+| `POST /ota/apply` | llena la copia inactiva, verifica, marca la prueba y reinicia. Con `{"sin_hardware":true}` esa prueba no exige `temperatura_ok` ni `rotacion_ok` e ignora los errores críticos de sensores, temperatura y rotación |
 | `POST /ota/rollback` | vuelve a la otra copia |
 
 Respuesta de `GET /ota`:
