@@ -38,6 +38,15 @@ class OtaInfo {
   static String? _version(dynamic v) =>
       v is Map ? v['version']?.toString() : null;
 
+  /// Versión para mostrar. Lo subido por cable (subir_placa.py) no tiene versión de release,
+  /// solo el commit: "por cable (1c7966d)".
+  static String? _instalada(dynamic v) {
+    final version = _version(v);
+    if (version != 'cable') return version;
+    final sha = (v as Map)['sha']?.toString();
+    return sha == null || sha.isEmpty ? 'por cable' : 'por cable ($sha)';
+  }
+
   factory OtaInfo.fromJson(Map<String, dynamic> json) {
     final progreso = json['progreso'];
     final cambios = json['cambios'];
@@ -45,8 +54,8 @@ class OtaInfo {
       estado: json['estado']?.toString() ?? 'idle',
       activo: json['activo']?.toString(),
       modo: json['modo']?.toString(),
-      instalada: _version(json['instalada']),
-      anterior: _version(json['anterior']),
+      instalada: _instalada(json['instalada']),
+      anterior: _instalada(json['anterior']),
       disponible: _version(json['disponible']),
       // la placa codifica una lista vacía como {}
       cambios: cambios is List ? cambios.map((e) => e.toString()).toList() : const [],

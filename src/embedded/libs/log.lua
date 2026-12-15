@@ -17,7 +17,8 @@ log.errors = {
     humidity = {},
     rotation = {},
     wifi = {},
-    sensors = {}
+    sensors = {},
+    ota = {}
 }
 
 

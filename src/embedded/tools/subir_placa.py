@@ -118,6 +118,7 @@ class Placa:
         self.p = serial.Serial(puerto, 115200, timeout=0.05)
         self.p.dtr = False
         self.p.rts = False
+        self.enter = b"\r"  # lo ajusta sincronizar() según el firmware
 
     def leer(self, t):
         fin, buf = time.time() + t, b""
@@ -127,7 +128,7 @@ class Placa:
 
     def cmd(self, linea, timeout=10.0):
         self.p.reset_input_buffer()
-        self.p.write(linea.encode("latin-1") + b"\r\n")
+        self.p.write(linea.encode("latin-1") + self.enter)
         buf, fin = b"", time.time() + timeout
         while time.time() < fin:
             buf += self.p.read(4096)
@@ -138,15 +139,24 @@ class Placa:
         return out.rsplit("> ", 1)[0].strip("\r\n")
 
     def sincronizar(self, intentos=5):
+        """Espera el REPL y detecta qué fin de línea entiende la consola de este firmware.
+
+        Con IDF 5, \\r\\n cuenta como dos Enter y aparece un prompt de más antes del resultado,
+        que cmd() confundiría con el final de la respuesta. Sirve el que no manda ese prompt."""
         for _ in range(intentos):
-            self.p.write(b"\r\n")
-            self.leer(0.5)
-            if "SYNC2" in self.cmd('print("SYNC"..1+1)', timeout=3):
-                return
+            for enter in (b"\r", b"\r\n", b"\n"):
+                self.p.write(b"\r\n")  # termina lo que haya quedado a medio escribir
+                self.leer(0.3)
+                self.p.reset_input_buffer()
+                self.p.write(b'print("SYNC"..1+1)' + enter)
+                antes, hay, _resto = self.leer(0.5).partition("SYNC2")
+                if hay and "> " not in antes:
+                    self.enter = enter
+                    return
         raise RuntimeError("la placa no responde en el REPL")
 
     def reiniciar(self, espera=6):
-        self.p.write(b"\r\nnode.restart()\r\n")
+        self.p.write(self.enter + b"node.restart()" + self.enter)
         return self.leer(espera)
 
     def copia_activa(self):
@@ -163,7 +173,9 @@ class Placa:
         return "SI" in self.cmd(f'print(file.exists("{nombre}") and "SI" or "NO")')
 
     def archivos(self):
-        r = self.cmd("for k,v in pairs(file.list()) do print('F:'..k..'='..v) end")
+        r = self.cmd("for k,v in pairs(file.list()) do print('F:'..k..'='..v) end print('F.')")
+        if not re.search(r"^F\.\s*$", r, re.M):  # que una lectura cortada no parezca una placa vacía
+            raise RuntimeError(f"lista de archivos incompleta: {r[-200:]}")
         return {a: int(b) for a, b in re.findall(r"^F:(\S+)=(\d+)\s*$", r, re.M)}
 
     def suma(self, nombre, paso=1024):
@@ -240,7 +252,9 @@ def main():
 
     pl = Placa(args.puerto)
     pl.sincronizar()
-    mac = re.sub(r"[^0-9a-f]", "", pl.cmd("print(wifi.sta.getmac())").lower())[-12:] or "sinmac"
+    mac = re.sub(r"[^0-9a-f]", "", pl.cmd("print(wifi.sta.getmac())").lower())[-12:]
+    if len(mac) != 12:  # sin la MAC, los respaldos de distintas placas se mezclarían
+        raise RuntimeError("no se pudo leer la MAC de la placa")
     print(f"Placa {mac} en {args.puerto}")
 
     # 1. frenar la app para tener la consola quieta
@@ -252,8 +266,8 @@ def main():
 
     # 2. respaldo
     respaldo = {}
-    if not args.sin_respaldo:
-        dest = BASE / "respaldos" / f"{mac}-{datetime.now():%Y%m%d-%H%M%S}"
+    if en_placa and not args.sin_respaldo:
+        dest = BASE / "respaldos" / mac / f"{datetime.now():%Y%m%d-%H%M%S}"
         dest.mkdir(parents=True)
         for nombre in sorted(en_placa):
             datos = pl.bajar(nombre)

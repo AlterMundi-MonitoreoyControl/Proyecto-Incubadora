@@ -23,6 +23,13 @@ void main() {
     expect(info.estadoTexto, 'Está actualizada');
   });
 
+  test('versión subida por cable muestra el commit', () {
+    final info = OtaInfo.parse('{"estado":"idle",'
+        '"instalada":{"version":"cable","sha":"1c7966d-modificado"},"anterior":{"version":"cable"}}');
+    expect(info.instalada, 'por cable (1c7966d-modificado)');
+    expect(info.anterior, 'por cable');
+  });
+
   test('progreso de la descarga', () {
     final info = OtaInfo.parse('{"estado":"downloading","progreso":'
         '{"archivo":"incubator.lua","hechos":3,"total":12}}');
