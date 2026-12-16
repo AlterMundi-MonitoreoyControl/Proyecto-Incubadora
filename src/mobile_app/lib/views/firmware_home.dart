@@ -288,7 +288,7 @@ class _FirmwareScreenState extends State<FirmwareScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Firmware'),
-        actions: incuAppBarActions(context),
+        actions: incuAppBarActions(context, firmware: false),
       ),
       body: RefreshIndicator(
         onRefresh: _actualizar,
@@ -301,7 +301,15 @@ class _FirmwareScreenState extends State<FirmwareScreen> {
   }
 
   List<Widget> _contenido() {
-    if (_cargando) return [const Center(child: CircularProgressIndicator())];
+    if (_cargando) {
+      return [
+        const Text('Buscando la incubadora…'),
+        const SizedBox(height: 8),
+        const LinearProgressIndicator(),
+        const Divider(height: 32),
+        ..._telefono(true),
+      ];
+    }
     // Sin incubadora (por ejemplo, el teléfono está en un WiFi con internet) igual se puede
     // descargar una versión al teléfono, para instalarla después.
     if (_sinOta) {

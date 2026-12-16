@@ -107,6 +107,15 @@ class _HomeState extends State<Home> {
                     ),
                     child: const Text('Reintentar'),
                   ),
+                  const SizedBox(height: 20),
+                  // descargar firmware al teléfono no necesita la incubadora
+                  TextButton.icon(
+                    onPressed: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const FirmwareScreen())),
+                    style: TextButton.styleFrom(foregroundColor: Colors.white),
+                    icon: const Icon(Icons.system_update),
+                    label: const Text('Descargar firmware al teléfono'),
+                  ),
                 ],
               )
             : const CircularProgressIndicator(
