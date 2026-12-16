@@ -248,6 +248,7 @@ error crítico que provocó el reinicio (por ejemplo `rotation: sensors not acti
 |---|---|
 | `POST /ota/check` | baja el manifiesto y calcula el CRC32 de los archivos locales (en segundo plano). Cuerpo opcional `{"version":"v3"}`: un release puntual (por ejemplo una pre-release) en lugar del último. El repositorio no se puede cambiar |
 | `GET /ota` | estado, versiones y lista de archivos distintos |
+| `POST /ota/check` con `{"url":"http://<servidor>"}` | igual, pero baja el manifiesto y los archivos de ese servidor (misma estructura: `/download/<versión>/<archivo>`) en vez de GitHub; también los del `apply` siguiente. Para que la app sirva un release que bajó antes, o para probar desde una PC |
 | `POST /ota/apply` | llena la copia inactiva, verifica, marca la prueba y reinicia. Con `{"sin_hardware":true}` esa prueba no exige `temperatura_ok` ni `rotacion_ok` e ignora los errores críticos de sensores, temperatura y rotación |
 | `POST /ota/rollback` | vuelve a la otra copia |
 

@@ -286,6 +286,31 @@ describe("ota", function()
         assert.are.equal("409 Conflict", rutas["POST /ota/apply"]().status)
     end)
 
+    it("check con url: baja manifiesto y archivos de ese servidor (la app), no de GitHub", function()
+        ota.init()
+        local m = publicar("v3", { ["main.lua"] = "main v3", ["incubator.lua"] = release["incubator.lua"],
+            ["ota.lua"] = release["ota.lua"] })
+        local APP = "http://192.168.16.2:8080"
+        for _, f in ipairs(m.files) do
+            SERVIDOR[APP .. "/download/v3/" .. f.name] = SERVIDOR[REPO .. "/download/v3/" .. f.name]
+        end
+        SERVIDOR[APP .. "/download/v3/manifest.json"] = SERVIDOR[REPO .. "/download/v3/manifest.json"]
+        local r = rutas["POST /ota/check"]({ getbody = function() return '{"version":"v3","url":"' .. APP .. '/"}' end })
+        assert.are.equal("202 Accepted", r.status)
+        correr()
+        assert.are.equal("available", ota.estado)
+        pedidos = {}
+        ota.apply(); correr()
+        assert.are.same({ APP .. "/download/v3/main.lua" }, pedidos)
+        assert.are.equal("main v3", leer("B/main.lua"))
+        -- sin url vuelve a GitHub
+        ota.ocupado = false
+        rutas["POST /ota/check"]({ getbody = function() return nil end }); correr()
+        assert.are.equal(REPO .. "/latest/download/manifest.json", pedidos[#pedidos])
+        assert.are.equal("409 Conflict", rutas["POST /ota/check"]({ getbody = function()
+            return '{"url":"file:///etc"}' end }).status)
+    end)
+
     it("apply por la API: sin_hardware llega a boot.json solo si se pide", function()
         ota.init()
         for _, caso in ipairs({ { '{"sin_hardware":true}', true }, { "{}", nil }, { nil, nil } }) do

@@ -18,6 +18,7 @@
 -------------------------------------------------------------------------------------
 local ota = {
 	REPO          = "https://github.com/AlterMundi-MonitoreoyControl/Proyecto-Incubadora/releases",
+	origen        = nil,       -- de dónde bajó el último check (REPO o el servidor que pasó la app)
 	PASO          = 1024,      -- bytes por vuelta de tmr al calcular CRC32 o copiar
 	PAUSA         = 20,        -- ms entre pasos; menos de 10 ms es 0 ticks (FREERTOS_HZ=100) y la placa se reinicia
 	MAX_MANIFIESTO = 8 * 1024,
@@ -202,13 +203,16 @@ end
 -- @function check	baja el manifiesto y busca qué archivos difieren de la copia activa
 -- @param version	nil: el último release; o el tag de un release puntual
 -------------------------------------------------------------------------------------
-function ota.check(version)
+-- origen: otro servidor con la misma estructura que REPO (/download/<versión>/<archivo>), por
+-- ejemplo la app sirviendo un release que bajó antes. Lo usa también el apply que sigue.
+function ota.check(version, origen)
 	local a = arranque()
 	if not a then return false, "sin arranque A/B" end
 	if ota.ocupado then return false, "ocupado" end
 	ota.ocupado, ota.estado, ota.error, ota.manifiesto, ota.cambios = true, "checking", nil, nil, nil
-	local url = version and (ota.REPO .. "/download/" .. version .. "/manifest.json")
-		or (ota.REPO .. "/latest/download/manifest.json")
+	ota.origen = origen or ota.REPO
+	local url = version and (ota.origen .. "/download/" .. version .. "/manifest.json")
+		or (ota.origen .. "/latest/download/manifest.json")
 	ota.bajar(url, nil, function(ok, texto)
 		if not ok then return fallar(texto) end
 		local bien, m = pcall(sjson.decode, texto)
@@ -267,7 +271,7 @@ function ota.apply(sin_hardware)
 			end
 			return siguiente()
 		end
-		ota.bajar(ota.REPO .. "/download/" .. m.version .. "/" .. archivo.name, nuevo, function(ok, err)
+		ota.bajar(ota.origen .. "/download/" .. m.version .. "/" .. archivo.name, nuevo, function(ok, err)
 			if not ok then return fallar(err) end
 			siguiente()
 		end)
@@ -360,11 +364,18 @@ function ota.init()
 		return { status = "200 OK", type = "application/json", body = sjson.encode(ota.info()) }
 	end)
 	httpd.dynamic(httpd.POST, "/ota/check", function(req)
-		local version = leer_cuerpo(req).version
+		local cuerpo = leer_cuerpo(req)
+		local version, origen = cuerpo.version, cuerpo.url
 		if type(version) ~= "string" or not version:match("^[%w_.%-]+$") then
 			version = nil
 		end
-		return respuesta(ota.check(version))
+		if origen ~= nil then
+			if type(origen) ~= "string" or not origen:match("^https?://[%w_.%-:]+[%w_.%-/]*$") then
+				return respuesta(false, "url inválida")
+			end
+			origen = origen:gsub("/$", "")
+		end
+		return respuesta(ota.check(version, origen))
 	end)
 	httpd.dynamic(httpd.POST, "/ota/apply", function(req)
 		return respuesta(ota.apply(leer_cuerpo(req).sin_hardware == true))
