@@ -1,15 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:incubapp_lite/services/tray_stats_service.dart';
+import 'package:incubapp_lite/views/firmware_home.dart';
 import 'package:incubapp_lite/views/notif_home.dart';
 import 'package:incubapp_lite/views/ntfy_home.dart';
 import 'package:incubapp_lite/views/records_home.dart';
 
 /// Íconos de la barra superior, iguales en todas las pantallas y visibles
-/// aunque no haya conexión con la incubadora: ntfy, notificaciones y registros.
-List<Widget> incuAppBarActions(BuildContext context, {Color? color}) {
+/// aunque no haya conexión con la incubadora: firmware, ntfy, notificaciones y registros.
+/// [firmware] en false lo oculta, para la propia pantalla de firmware.
+List<Widget> incuAppBarActions(BuildContext context, {Color? color, bool firmware = true}) {
   void open(Widget page) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   return [
+    if (firmware)
+      IconButton(
+        iconSize: 30.0,
+        tooltip: 'Firmware',
+        icon: Icon(Icons.system_update, color: color),
+        onPressed: () => open(const FirmwareScreen()),
+      ),
     IconButton(
       iconSize: 30.0,
       tooltip: 'Suscripción ntfy',

@@ -115,6 +115,32 @@ describe("configurator config.json", function()
         assert.are.equal(1, read(path).config_version)
     end)
 
+    it("la rotación queda habilitada por defecto, también en configs viejas", function()
+        assert.is_true(configurator:read_config_file().rotation_enabled)
+        write(path, json.encode({ min_hum = 50, config_version = 1 }))
+        assert.is_true(configurator:read_config_file().rotation_enabled)
+        assert.is_true(read(path).rotation_enabled)
+    end)
+
+    it("conserva la rotación deshabilitada", function()
+        write(path, json.encode({ rotation_enabled = false, config_version = 1 }))
+        assert.is_false(configurator:read_config_file().rotation_enabled)
+    end)
+
+    it("pasa rotation_enabled al incubador y reporta si es inválido", function()
+        local recibido
+        _G.incubator = {
+            set_rotation_configured = function(v)
+                recibido = v
+                return type(v) == "boolean"
+            end
+        }
+        assert.is_true(configurator:load_objects_data({ rotation_enabled = false }).rotation_enabled)
+        assert.is_false(recibido)
+        assert.is_false(configurator:load_objects_data({ rotation_enabled = "no" }).rotation_enabled)
+        _G.incubator = nil
+    end)
+
     it("lee archivos más grandes que un bloque de lectura", function()
         write(path, json.encode({ incubator_name = string.rep("x", 30), ssid = string.rep("s", 600), config_version = 1 }))
         assert.are.equal(600, #configurator:read_config_file().ssid)

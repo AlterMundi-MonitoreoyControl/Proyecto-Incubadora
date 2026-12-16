@@ -6,11 +6,15 @@ import 'package:incubapp_lite/models/actual_model.dart';
 import 'package:incubapp_lite/utils/constants.dart';
 import 'package:incubapp_lite/models/wifi_model.dart';
 import 'package:incubapp_lite/models/config_model.dart';
+import 'package:incubapp_lite/models/ota_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:incubapp_lite/services/tray_stats_service.dart';
 
 
 // logica para consumo de datos en la api
+
+/// El firmware de la incubadora no tiene /ota: hay que actualizarlo una vez por cable.
+class OtaNoDisponible implements Exception {}
 
 class ApiService {
   
@@ -166,6 +170,61 @@ class ApiService {
     }
     return null;
   }
+
+  // ------------------------------------------------------------ actualización remota
+
+  /// GET /ota. Lanza [OtaNoDisponible] si el firmware no tiene actualización remota.
+  Future<OtaInfo?> getOta() async {
+    try {
+      final response = await http
+          .get(Uri.parse(ApiConstants.baseUrl + ApiConstants.otaEndPoint))
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode == 404) throw OtaNoDisponible();
+      if (response.statusCode == 200) return OtaInfo.parse(response.body);
+      print('GET /ota ${response.statusCode}: ${response.body}');
+    } on OtaNoDisponible {
+      rethrow;
+    } catch (e) {
+      // mientras reinicia la placa no responde: no es un error
+      print('Error en GET /ota: $e');
+    }
+    return null;
+  }
+
+  /// POST a /ota/<accion>. Devuelve null si la placa lo aceptó, o el motivo del rechazo.
+  Future<String?> _postOta(String accion, [Map<String, dynamic>? cuerpo]) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('${ApiConstants.baseUrl}${ApiConstants.otaEndPoint}/$accion'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(cuerpo ?? {}),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode >= 200 && response.statusCode < 300) return null;
+      try {
+        return jsonDecode(response.body)['error']?.toString() ??
+            'error ${response.statusCode}';
+      } catch (_) {
+        return 'error ${response.statusCode}';
+      }
+    } catch (e) {
+      return 'sin conexión con la incubadora';
+    }
+  }
+
+  /// Busca la última versión publicada, o [version] (por ejemplo una pre-release). Con [url],
+  /// la placa baja de ese servidor (misma estructura que los releases) en vez de GitHub.
+  Future<String?> otaCheck({String? version, String? url}) => _postOta('check', {
+        if (version != null) 'version': version,
+        if (url != null) 'url': url,
+      });
+
+  /// Con [sinHardware] la prueba no exige temperatura ni rotación.
+  Future<String?> otaApply({bool sinHardware = false}) =>
+      _postOta('apply', sinHardware ? {'sin_hardware': true} : null);
+
+  Future<String?> otaRollback() => _postOta('rollback');
 
   /// POST parcial a /config. Devuelve true si la incubadora lo aceptó
   /// (el firmware responde 201).

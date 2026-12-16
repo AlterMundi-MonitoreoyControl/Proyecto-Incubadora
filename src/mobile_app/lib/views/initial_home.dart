@@ -226,7 +226,8 @@ class _IHomeState extends State<IHome> {
                       children: [
                         buildWifiStatus(context, wifiStatus, size),
                         const SizedBox(height: 15),
-                        buildRotStatus(context, rotation, size),
+                        buildRotStatus(context, rotation,
+                            _actualModel!.rotationConfigured, size),
                       ],
                     ),
                   ),
@@ -310,7 +311,12 @@ class _IHomeState extends State<IHome> {
     return buildStatusIndicator("WiFi", displayText, statusColor, size);
   }
 
-  Widget buildRotStatus(BuildContext context, bool rotation, Size size) {
+  Widget buildRotStatus(
+      BuildContext context, bool rotation, bool configured, Size size) {
+    if (!configured) {
+      return buildStatusIndicator(
+          "Estado de Rotación", "Desactivada", Colors.grey, size);
+    }
     return buildStatusIndicator(
       "Estado de Rotación",
       rotation ? "Activa" : "Error",

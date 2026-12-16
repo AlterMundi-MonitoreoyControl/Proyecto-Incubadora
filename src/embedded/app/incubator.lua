@@ -7,7 +7,9 @@
 
 -----------------------------------------------------------------------------
 credentials = require('credentials')
--- fallback si el credentials.lua de la placa no define el nivel del humidificador
+-- Polaridad del humidificador: es hardware de cada placa y se define en su credentials.lua
+-- (puente H, activo en alto: HUMID_ON = 1, HUMID_OFF = 0; relé activo en bajo: 0 / 1).
+-- Si el credentials.lua de la placa no la define, se asume activo en alto.
 HUMID_ON  = HUMID_ON or 1
 HUMID_OFF = HUMID_OFF or 0
 
@@ -49,7 +51,8 @@ local M = {
 	hash = 1235,
 	incubator_name = string.format("incu-%s",wifi.sta.getmac()),
 	rotate_up                       = true,
-	rotation_enabled				= true,
+	rotation_configured             = true, -- lo decide el usuario (config.json rotation_enabled)
+	rotation_enabled				= true, -- lo apaga el controlador cuando detecta una falla
     rotation_activated 				= false
 }
 
@@ -391,6 +394,23 @@ function M.set_rotation_period(new_period_time)
 		return false
 	end -- if end
 end -- function end 
+
+-------------------------------------
+-- @function set_rotation_configured	habilita o deshabilita la rotación por configuración
+--
+-- @param enabled	booleano que viene de config.json (rotation_enabled)
+-------------------------------------
+function M.set_rotation_configured(enabled)
+	if type(enabled) ~= "boolean" then
+		return false
+	end
+	M.rotation_configured = enabled
+	if not enabled then
+		M.rotation_switch(false)
+	end
+	log.trace("[R] rotation configured: " .. tostring(enabled))
+	return true
+end -- function end
 
 -------------------------------------
 -- @function set_rotation_duration	modify the actual duration time from API
