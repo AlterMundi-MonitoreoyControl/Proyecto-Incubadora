@@ -213,11 +213,16 @@ class ApiService {
     }
   }
 
-  /// Busca la última versión publicada, o [version] (por ejemplo una pre-release).
-  Future<String?> otaCheck({String? version}) =>
-      _postOta('check', version == null ? null : {'version': version});
+  /// Busca la última versión publicada, o [version] (por ejemplo una pre-release). Con [url],
+  /// la placa baja de ese servidor (misma estructura que los releases) en vez de GitHub.
+  Future<String?> otaCheck({String? version, String? url}) => _postOta('check', {
+        if (version != null) 'version': version,
+        if (url != null) 'url': url,
+      });
 
-  Future<String?> otaApply() => _postOta('apply');
+  /// Con [sinHardware] la prueba no exige temperatura ni rotación.
+  Future<String?> otaApply({bool sinHardware = false}) =>
+      _postOta('apply', sinHardware ? {'sin_hardware': true} : null);
 
   Future<String?> otaRollback() => _postOta('rollback');
 

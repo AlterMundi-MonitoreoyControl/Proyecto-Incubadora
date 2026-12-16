@@ -42,6 +42,8 @@ void main() {
     final info = OtaInfo.parse('{"estado":"available","modo":"prueba",'
         '"anterior":{"version":"v2"},"disponible":{"version":"v3"},"rechazada":"v3"}');
     expect(info.enPrueba, isTrue);
+    expect(info.sinHardware, isFalse);
+    expect(OtaInfo.parse('{"modo":"prueba","sin_hardware":true}').sinHardware, isTrue);
     expect(info.disponibleRechazada, isTrue);
     expect(info.puedeVolver, isTrue);
   });

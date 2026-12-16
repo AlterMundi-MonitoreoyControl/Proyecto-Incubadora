@@ -6,6 +6,7 @@ class OtaInfo {
   final String estado;
   final String? activo; // copia que corre: "A" o "B"
   final String? modo; // "normal" o "prueba"
+  final bool sinHardware; // la prueba en curso no exige temperatura ni rotación
   final String? instalada;
   final String? anterior;
   final String? disponible;
@@ -22,6 +23,7 @@ class OtaInfo {
     required this.estado,
     this.activo,
     this.modo,
+    this.sinHardware = false,
     this.instalada,
     this.anterior,
     this.disponible,
@@ -54,6 +56,7 @@ class OtaInfo {
       estado: json['estado']?.toString() ?? 'idle',
       activo: json['activo']?.toString(),
       modo: json['modo']?.toString(),
+      sinHardware: json['sin_hardware'] == true,
       instalada: _instalada(json['instalada']),
       anterior: _instalada(json['anterior']),
       disponible: _version(json['disponible']),
