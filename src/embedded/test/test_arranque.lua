@@ -65,7 +65,8 @@ local function nuevo_arranque()
     package.path = path_real -- simula el reinicio: preparar() lo había cambiado
     _G.dofile = dofile_real
     local a = require("arranque")
-    a.PERIODO, a.TIEMPO_MINIMO, a.TIEMPO_MAXIMO = 10, 30, 60
+    -- misma relación que en la placa: el máximo es una revisión después del mínimo
+    a.PERIODO, a.TIEMPO_MINIMO, a.TIEMPO_MAXIMO = 10, 30, 40
     return a
 end
 
@@ -163,11 +164,11 @@ describe("arranque A/B", function()
         assert.are.equal("A", sjson.decode(leer(dir .. "config.json")).v)
     end)
 
-    it("confirma B cuando llegan todos los hitos y pasó el tiempo mínimo", function()
+    it("confirma B cuando llegan todos los hitos y pasó el tiempo mínimo (sin temperatura_ok)", function()
         instalar("B", "1.2")
         a.guardar_estado({ activo = "A", prueba = "B" })
         a.iniciar()
-        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1, temperatura_ok = 1, rotacion_ok = 1 }
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1, rotacion_ok = 1 }
         tic(2)
         assert.are.equal("A", estado().activo) -- todavía no pasó el tiempo mínimo
         tic(1)
@@ -182,11 +183,37 @@ describe("arranque A/B", function()
         instalar("B", "1.2")
         a.guardar_estado({ activo = "A", prueba = "B" })
         a.iniciar()
-        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1, temperatura_ok = 1 }
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1 }
         tic(6)
         assert.are.equal(1, reinicios)
         assert.are.equal("timeout: faltan rotacion_ok", estado().motivo)
         assert.are.equal("B", estado().probando)
+    end)
+
+    it("vuelve atrás en la revisión siguiente al mínimo si falta un hito", function()
+        instalar("B", "1.2")
+        a.guardar_estado({ activo = "A", prueba = "B" })
+        a.iniciar()
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1 }
+        tic(3) -- llegó al mínimo sin rotacion_ok: todavía espera una revisión
+        assert.are.equal(0, reinicios)
+        tic(1)
+        assert.are.equal(1, reinicios)
+        assert.are.equal("timeout: faltan rotacion_ok", estado().motivo)
+        assert.are.equal("A", estado().activo)
+    end)
+
+    it("un hito que llega en la última revisión todavía confirma", function()
+        instalar("B", "1.2")
+        a.guardar_estado({ activo = "A", prueba = "B" })
+        a.iniciar()
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1 }
+        tic(3)
+        LOG_FALSO.milestones.rotacion_ok = 1
+        tic(1)
+        assert.are.equal(0, reinicios)
+        assert.are.equal("B", estado().activo)
+        assert.are.equal("ok", estado().ultimo)
     end)
 
     it("no exige la rotación si el usuario la desactivó en config.json", function()
@@ -194,10 +221,44 @@ describe("arranque A/B", function()
         instalar("B", "1.2")
         a.guardar_estado({ activo = "A", prueba = "B" })
         a.iniciar()
-        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1, temperatura_ok = 1 }
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1 }
         tic(3)
         assert.are.equal("B", estado().activo)
     end)
+
+    it("los errores de temperatura que dependen del clima no hacen volver atrás", function()
+        instalar("B", "1.2")
+        a.guardar_estado({ activo = "A", prueba = "B" })
+        a.iniciar()
+        for _, mensaje in ipairs({
+            "[T] temperature too high: 40",
+            "[T] temperature too low: 20",
+            "[T] temperature is not increasing enough..: 37.5  <  37.4",
+            "[T] temperature is not changing",
+            "temperature is out of range T:90",
+        }) do
+            LOG_FALSO.addError("temperature", mensaje)
+        end
+        assert.are.equal(0, reinicios)
+        LOG_FALSO.milestones = { api_ok = 1, ota_ok = 1, rotacion_ok = 1 }
+        tic(3)
+        assert.are.equal("B", estado().activo)
+        assert.are.equal("ok", estado().ultimo)
+    end)
+
+    for _, mensaje in ipairs({
+        "temperature > max_temp and resistor is on",
+        "temperature < M.min_temp and resistor is off",
+    }) do
+        it("vuelve atrás si la resistencia no sigue la lectura: " .. mensaje, function()
+            instalar("B", "1.2")
+            a.guardar_estado({ activo = "A", prueba = "B" })
+            a.iniciar()
+            LOG_FALSO.addError("temperature", mensaje)
+            assert.are.equal(1, reinicios)
+            assert.are.equal("temperature: " .. mensaje, estado().motivo)
+        end)
+    end
 
     it("un error crítico reportado por el firmware reinicia en el momento", function()
         instalar("B", "1.2")
@@ -227,7 +288,7 @@ describe("arranque A/B", function()
         LOG_FALSO.errors.sensors = { "Failed to start bme,123" }
         a.guardar_estado({ activo = "A", prueba = "B", sin_hardware = true })
         a.iniciar()
-        LOG_FALSO.addError("temperature", "fuera de rango")
+        LOG_FALSO.addError("temperature", "temperature > max_temp and resistor is on")
         LOG_FALSO.addError("rotation", "sin sensores")
         assert.are.equal(0, reinicios)
         assert.is_nil(estado().sin_hardware) -- no alcanza a la próxima prueba

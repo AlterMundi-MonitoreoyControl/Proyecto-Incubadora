@@ -108,17 +108,20 @@ tools/subir_placa.py --puerto /dev/ttyUSB0 --prueba
 - El firmware se sube a la **otra** copia (si la activa es `A/`, va a `B/`), se guarda una copia de
   `config.json` y la placa arranca la copia nueva **en prueba**.
 - La copia nueva se confirma sola cuando:
-  - el firmware marcó los hitos `api_ok`, `ota_ok`, `temperatura_ok` y `rotacion_ok` (este último
-    solo si la rotación está habilitada en la configuración);
+  - el firmware marcó los hitos `api_ok`, `ota_ok` y `rotacion_ok` (este último solo si la
+    rotación está habilitada en la configuración);
   - pasaron 10 minutos;
-  - no hubo errores críticos (temperatura, rotación o sensores).
+  - no hubo errores críticos: el sensor no arranca, la resistencia no hace lo que corresponde a la
+    lectura (`temperature > max_temp and resistor is on` / `< M.min_temp and resistor is off`) o
+    falla la rotación. Las alertas que dependen del clima (`too high`, `too low`,
+    `not increasing enough`) siguen llegando, pero no hacen volver atrás.
 - Si pasa cualquiera de estas cosas, la placa reinicia y **vuelve sola a la copia anterior**,
   restaurando `config.json`:
   - un error crítico;
   - un error de Lua al cargar;
   - un cuelgue o reinicio por watchdog;
   - un corte de luz;
-  - 25 minutos sin confirmarse.
+  - a los 10 minutos falta algún hito (no se espera más).
 - La copia activa tiene que tener firmware: en una placa con la estructura vieja, subí primero sin
   `--prueba`.
 
@@ -126,8 +129,8 @@ Para seguir la prueba, abrí la consola (`picocom -b 115200 /dev/ttyUSB0`, o ESP
 
 ```
 [ARRANQUE] copia B (cable), modo prueba
+[MILESTONE] ota_ok
 [MILESTONE] api_ok
-[MILESTONE] temperatura_ok
 [MILESTONE] rotacion_ok
 [ARRANQUE] copia B confirmada
 ```
@@ -167,7 +170,7 @@ package.loaded.arranque.volver()
 | `<categoría>: <mensaje>` | el firmware reportó un error crítico, por ejemplo `sensors: Failed to start bme` |
 | `error_carga: ...` | error de Lua al cargar la copia nueva |
 | `reinicio_en_prueba` | la placa se reinició durante la prueba (cuelgue, watchdog o corte de luz) |
-| `timeout: faltan ...` | pasaron 25 min sin llegar a esos hitos |
+| `timeout: faltan ...` | a los 10 minutos no habían llegado esos hitos |
 | `sin_log`, `sin_main` | a la copia nueva le falta `log.lua` o `main.lua` |
 | `manual` | alguien pidió volver a la versión anterior |
 
@@ -178,11 +181,14 @@ Los tiempos y la lista de errores críticos están al principio de `boot/arranqu
 
 ## Reglas para que el firmware se pueda probar
 
-- **No borrar los hitos.** `log.milestone("temperatura_ok")`, `"rotacion_ok"` y `"api_ok"` en
-  `incubatorController.lua`, y `"ota_ok"` en `ota.lua`, son los que confirman la copia nueva. Sin ellos, toda actualización
-  vuelve atrás por timeout.
+- **No borrar los hitos.** `log.milestone("rotacion_ok")` y `"api_ok"` en
+  `incubatorController.lua`, y `"ota_ok"` en `ota_api.lua`, son los que confirman la copia nueva.
+  Sin ellos, toda actualización vuelve atrás por timeout. (`temperatura_ok` queda en el log, no se
+  exige.)
 - **Reportar las fallas con `log.addError`** en las categorías `temperature`, `rotation` o
   `sensors`. El guardián no tiene chequeos propios: solo se entera de lo que el firmware reporta.
+  De `temperature` solo cuentan los dos mensajes de `incubator.assert_conditions`: no cambiar su
+  texto sin cambiar `CRITICOS` en `boot/arranque.lua`.
 - **`credentials.lua` no se actualiza a distancia.** Si el firmware necesita una variable nueva
   ahí, tiene que tener un valor por defecto en el código (como `HUMID_ON`), y hay que avisar a
   quienes tienen placas para que la agreguen a mano.
@@ -245,7 +251,7 @@ Necesitás que la incubadora esté conectada a internet por WiFi.
    publicada; tarda unos segundos.
 3. Si hay una versión nueva, aparece cuántos archivos cambian. Tocá **Actualizar**.
 4. La incubadora baja los archivos, los verifica y se reinicia con la versión nueva **en prueba**.
-5. Durante la prueba, de 10 a 25 minutos:
+5. Durante la prueba, unos 10 minutos:
    - la incubadora sigue controlando temperatura, humedad y volteo;
    - podés cargar fechas y estadísticas de las bandejas: se conservan aunque la prueba falle. Los
      cambios de configuración (temperaturas, etc.) sí se pierden si la prueba falla;

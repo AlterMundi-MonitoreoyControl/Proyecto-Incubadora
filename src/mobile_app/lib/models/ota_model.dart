@@ -76,6 +76,10 @@ class OtaInfo {
 
   bool get enPrueba => modo == 'prueba';
 
+  /// Modo actualización (src/embedded/app/modo_update.lua): no controla la temperatura y espera
+  /// el check y el apply.
+  bool get enActualizacion => modo == 'actualizacion';
+
   /// La placa está trabajando: hay que seguir consultando.
   bool get ocupada =>
       const ['checking', 'downloading', 'verifying', 'restarting'].contains(estado);

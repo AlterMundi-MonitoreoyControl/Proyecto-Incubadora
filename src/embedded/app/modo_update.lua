@@ -6,7 +6,8 @@
 -- Modo actualización (ver ota_api.lua): main.lua lo corre en lugar de incubatorController.lua
 -- cuando POST /ota/check dejó un pedido. No controla la temperatura ni manda datos:
 -- credentials.lua ya dejó los pines en estado seguro. Levanta el WiFi, el servidor web y
--- ota.lua, hace el check pedido y espera POST /ota/apply, que termina reiniciando en prueba.
+-- ota.lua, hace el check pedido (o espera que lo repita la app, si el servidor es el teléfono) y
+-- espera POST /ota/apply, que termina reiniciando en prueba.
 --
 -- El pedido se borra al entrar: si algo falla y la placa se reinicia, vuelve a modo incubadora.
 -- Si el check falla, ya estaba actualizada o nadie pide /ota/apply en 10 minutos, deja el motivo
@@ -28,22 +29,24 @@ local function volver(motivo)
 	node.restart()
 end
 
--- El check sale en cuanto hay red: con IP en el WiFi de la casa, enseguida si el servidor es el
--- teléfono conectado al AP de la placa (192.168.16.x), o a los 30 s igual.
+-- El check sale en cuanto hay red: con IP en el WiFi de la casa, o a los 30 s igual.
+-- Si el servidor es el teléfono conectado al AP de la placa (192.168.16.x), no: al reiniciar,
+-- el AP se apaga y el teléfono se pasa a otra red. La app repite POST /ota/check cuando vuelve
+-- a conectarse, con la IP que tenga entonces. Mientras tanto corre el plazo de MAX_UPDATE_MS.
 local REVISION_MS = 5000
 local function vigilar()
-	local transcurrido, fin, pedido_hecho = 0, nil, false
+	local transcurrido, fin = 0, nil
+	local pedido_hecho = (pedido.url or ""):find("//192%.168%.16%.") ~= nil
+	if pedido_hecho then print("[OTA] modo actualización: espera el check de la app") end
 	local revision = tmr.create()
 	revision:alarm(REVISION_MS, tmr.ALARM_AUTO, function()
 		transcurrido = transcurrido + REVISION_MS
-		if not pedido_hecho and (WiFi.online == 1 or transcurrido >= 30000
-				or (pedido.url or ""):find("//192%.168%.16%.")) then
+		if not pedido_hecho and (WiFi.online == 1 or transcurrido >= 30000) then
 			pedido_hecho = true
 			print("[OTA] modo actualización: check")
 			local ok, err = ota.check(pedido.version, pedido.url)
 			if not ok then ota.estado, ota.error = "error", err end
 		end
-		if not pedido_hecho then return end
 		if ota.estado == "error" or ota.estado == "up_to_date" then
 			fin = fin or transcurrido
 		else

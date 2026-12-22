@@ -175,12 +175,21 @@ hace el controlador a través del log. No se duplica ningún umbral ni ninguna l
 (`log.on_error(fn)`). No sirve leer `log.errors`, porque guarda solo los últimos 2 de cada
 categoría.
 
+Solo hacen volver atrás los errores que valen siempre, haga el clima que haga: el sensor no
+arranca, la resistencia no hace lo que corresponde a la lectura, o falla la rotación. Los que miden
+cómo evoluciona la temperatura dependen de afuera (invierno, calor, puerta abierta): una versión
+buena puede dispararlos y una mala no. Siguen llegando como alerta, pero no cuentan en la prueba.
+La lista está en `CRITICOS`, al principio de `boot/arranque.lua`.
+
 | Error que ya reporta el firmware | Origen | Durante la prueba |
 |---|---|---|
-| `temperature too high` | `temp_control` | reinicia |
-| `temperature too low` | `temp_control` | se registra, no bloquea: en un arranque en frío aparece en el primer ciclo. Lo cubre `not increasing enough` |
-| `temperature is not changing` | `temp_control` | reinicia |
-| `temperature is not increasing enough` | `temp_control` (~10 min con el calefactor prendido) | reinicia |
+| `temperature > max_temp and resistor is on` | `incubator.assert_conditions`, al prender o apagar la resistencia | reinicia |
+| `temperature < M.min_temp and resistor is off` | ídem (salta también con el sensor trabado) | reinicia |
+| `temperature too high` | `temp_control` | no bloquea: con calor afuera no puede enfriar, solo deja apagada la resistencia |
+| `temperature too low` | `temp_control` | no bloquea: depende de afuera |
+| `temperature is not changing` | `temp_control` | no bloquea por sí mismo; con el sensor trabado salta además `< M.min_temp and resistor is off` |
+| `temperature is not increasing enough` | `temp_control` (~10 min con el calefactor prendido) | no bloquea: en invierno salta seguido |
+| `temperature is out of range` | `incubator.get_values` | no bloquea |
 | `rotation error ... sensors not activated after rotation` | `stop_rot` | reinicia |
 | `Fatal ... rotation not working` | `abortrotation_and_notify` | reinicia |
 | `rotation disabled, sensors are not working` | `rotate`, `trigger_rotation_off` | reinicia |
@@ -199,21 +208,24 @@ tampoco emite los hitos, se vence el tiempo y vuelve a A. Los hitos se emiten co
 
 | Hito | Dónde se emite |
 |---|---|
-| `temperatura_ok` | `temp_control`, en `"[T] temperature is increasing properly"` o cuando la temperatura está entre `min_temp` y `max_temp` |
 | `rotacion_ok` | `stop_rot`, con `"rotation working :)"`: los reeds confirmaron el movimiento (pasa ya en la calibración del arranque) |
 | `api_ok` | después de `apiserver.init_module(...)` |
-| `ota_ok` | `ota.init()`, al registrar las rutas `/ota/*`: una versión que ya no puede actualizarse no se confirma |
+| `ota_ok` | `ota_api.registrar`, al registrar las rutas `/ota/*`: una versión que ya no puede actualizarse no se confirma |
+
+`temperatura_ok` se sigue emitiendo (queda en el log), pero no se exige: depende del clima y se
+marca con una lectura suelta en el rango o con una subida de 0,5 °C, dentro del ruido del sensor.
 
 **Condición de confirmación**: llegaron todos los hitos requeridos, pasó un tiempo mínimo de
-prueba (`TIEMPO_MINIMO`, 10 min) y no hubo errores críticos. El tiempo mínimo cubre, por ejemplo,
-un calefactor trabado en encendido: la temperatura pasa por el rango (hito) y recién después
-supera `max_temp + 4` (error crítico).
+prueba (`TIEMPO_MINIMO`, 10 min) y no hubo errores críticos. El tiempo mínimo deja aparecer las
+fallas que tardan: un reinicio, la memoria que se agota, la resistencia prendida fuera de lugar.
 Entonces `boot.json = {activo:B, probando:null, ultimo:"ok"}`.
 
 - `rotacion_ok` se exige solo si `config.json` no tiene `rotation_enabled = false`. El guardián
   lee esa clave directamente del archivo: es una decisión del usuario y no le pregunta al
   firmware en prueba.
-- **Tiempo máximo**: 25 min (`TIEMPO_MAXIMO`). Si se vence sin confirmar, reinicia.
+- **Tiempo máximo**: 10 min 10 s (`TIEMPO_MAXIMO`), una revisión después del mínimo. Los hitos
+  llegan en los primeros minutos: si a esa altura falta alguno, esperar más no sirve y reinicia
+  en la copia anterior. La prueba termina siempre a los 10 minutos: confirmada o vuelta atrás.
 - Los errores críticos registrados mientras carga el firmware (por ejemplo `Failed to start bme`),
   antes de que el guardián pueda suscribirse, se leen de `log.errors` apenas termina la carga.
 - Todos los parámetros están al principio de `boot/arranque.lua`.
@@ -260,6 +272,11 @@ eso la placa tiene dos modos:
   ya dejó los pines en estado seguro). Levanta el WiFi, el servidor web y `ota.lua`, hace el
   `check` pedido y espera `POST /ota/apply`, que termina reiniciando en prueba como siempre.
   `GET /ota` responde `"modo": "actualizacion"`.
+- **Si el servidor es el teléfono** (una URL `192.168.16.x`, el AP de la placa), el modo
+  actualización no hace el `check` solo: al reiniciar, el AP se apaga y el teléfono se pasa a
+  otra red. Responde `"estado": "idle"` hasta que la app, otra vez conectada al AP, repite
+  `POST /ota/check` con la IP que tenga el teléfono en ese momento. Desde una PC conectada al AP
+  hay que repetirlo a mano.
 
 El pedido se borra al entrar en modo actualización: si algo falla y la placa se reinicia, vuelve
 a modo incubadora. Si el `check` falla, la versión ya estaba instalada o nadie pide `apply` en
@@ -276,7 +293,7 @@ arranque (`init.lua` → `arranque` → `main.lua`) desbordaban los 8 KB de stac
 | `POST /ota/check` | baja el manifiesto y calcula el CRC32 de los archivos locales (en segundo plano). Cuerpo opcional `{"version":"v3"}`: un release puntual (por ejemplo una pre-release) en lugar del último. El repositorio no se puede cambiar |
 | `GET /ota` | estado, versiones y lista de archivos distintos |
 | `POST /ota/check` con `{"url":"http://<servidor>"}` | igual, pero baja el manifiesto y los archivos de ese servidor (misma estructura: `/download/<versión>/<archivo>`) en vez de GitHub; también los del `apply` siguiente. Para que la app sirva un release que bajó antes, o para probar desde una PC |
-| `POST /ota/apply` | llena la copia inactiva, verifica, marca la prueba y reinicia. Con `{"sin_hardware":true}` esa prueba no exige `temperatura_ok` ni `rotacion_ok` e ignora los errores críticos de sensores, temperatura y rotación |
+| `POST /ota/apply` | llena la copia inactiva, verifica, marca la prueba y reinicia. Con `{"sin_hardware":true}` esa prueba no exige `rotacion_ok` e ignora los errores críticos de sensores, temperatura y rotación |
 | `POST /ota/rollback` | vuelve a la otra copia |
 
 Respuesta de `GET /ota`:

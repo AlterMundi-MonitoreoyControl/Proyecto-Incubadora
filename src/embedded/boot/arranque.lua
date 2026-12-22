@@ -28,15 +28,25 @@ local M = {
 	MAIN          = "main.lua",
 	PERIODO       = 10,           -- s entre revisiones del guardián
 	TIEMPO_MINIMO = 10 * 60,      -- s que la copia nueva tiene que funcionar antes de confirmarse
-	TIEMPO_MAXIMO = 25 * 60,      -- s: si no se confirmó, se vuelve a la copia anterior
-	HITOS         = { "api_ok", "ota_ok", "temperatura_ok", "rotacion_ok" },
+	-- s: una revisión después del mínimo. Los hitos llegan en los primeros minutos: si a esta altura
+	-- falta alguno, esperar más no sirve y se vuelve a la copia anterior.
+	TIEMPO_MAXIMO = 10 * 60 + 10,
+	-- No se exige temperatura_ok: cómo evoluciona la temperatura depende de afuera (invierno, calor,
+	-- puerta abierta). De la temperatura se verifica que la decisión sea coherente (CRITICOS).
+	HITOS         = { "api_ok", "ota_ok", "rotacion_ok" },
 	-- hitos que dependen de sensores y motores: no se exigen en una prueba sin_hardware
-	HITOS_HARDWARE = { temperatura_ok = true, rotacion_ok = true },
-	-- categorías de log.addError que hacen fallar la prueba
-	CRITICOS      = { temperature = true, rotation = true, sensors = true },
-	-- mensajes de esas categorías que no la hacen fallar
-	IGNORADOS     = {
-		"temperature too low", -- aparece en cada arranque en frío; lo cubre "not increasing enough"
+	HITOS_HARDWARE = { rotacion_ok = true },
+	-- errores de log.addError que hacen fallar la prueba: solo los que valen siempre, sin importar
+	-- el clima. true: todos los de la categoría; lista: solo los mensajes que contienen alguno.
+	-- El resto (too high, too low, not increasing enough, not changing, out of range) sigue
+	-- llegando como alerta pero no hace volver atrás.
+	CRITICOS      = {
+		sensors     = true, -- el sensor no arranca
+		rotation    = true, -- el motor o sus sensores de fin de carrera no responden
+		temperature = {     -- la resistencia no hace lo que corresponde a la lectura (incubator.lua)
+			"temperature > max_temp and resistor is on",
+			"temperature < M.min_temp and resistor is off",
+		},
 	},
 
 	copia         = nil,          -- copia que está corriendo
@@ -237,15 +247,19 @@ function M.fallar(motivo)
 end
 
 function M.critico(tipo, mensaje)
-	if M.sin_hardware or not M.CRITICOS[tipo] then
+	local criterio = M.CRITICOS[tipo]
+	if M.sin_hardware or not criterio then
 		return false
 	end
-	for _, patron in ipairs(M.IGNORADOS) do
+	if criterio == true then
+		return true
+	end
+	for _, patron in ipairs(criterio) do
 		if string.find(tostring(mensaje), patron, 1, true) then
-			return false
+			return true
 		end
 	end
-	return true
+	return false
 end
 
 -- la rotación se exige solo si el usuario no la desactivó; se lee del archivo y no del
