@@ -242,7 +242,34 @@ Entonces `boot.json = {activo:B, probando:null, ultimo:"ok"}`.
 `error_carga`, `reinicio_en_prueba`, `timeout`, `manual`, o `<categoría>: <mensaje>` con el
 error crítico que provocó el reinicio (por ejemplo `rotation: sensors not activated after rotation`).
 
-## 5. API de la placa (`ota.lua`)
+## 5. API de la placa (`ota_api.lua` y `ota.lua`)
+
+### Modo incubadora y modo actualización
+
+`ota.lua` ocupa ~10 KB de RAM. Cargado junto con el resto del firmware, la memoria libre quedaba
+en ~34 KB y las tareas HTTP (envíos a Grafana y ntfy, descargas) dejaban de poder crearse. Por
+eso la placa tiene dos modos:
+
+- **Modo incubadora** (el normal, y también durante una prueba): `main.lua` corre
+  `incubatorController.lua`. La API la atiende `ota_api.lua`, que es liviano: responde
+  `GET /ota` y `POST /ota/rollback`, y `POST /ota/check` guarda el pedido en `ota_pedido.json` y
+  reinicia en modo actualización. Durante una prueba no lo acepta, porque reiniciar la haría
+  volver atrás.
+- **Modo actualización**: `main.lua` encuentra `ota_pedido.json` y corre `modo_update.lua` en
+  lugar del controlador. No controla temperatura ni rotación ni manda datos (`credentials.lua`
+  ya dejó los pines en estado seguro). Levanta el WiFi, el servidor web y `ota.lua`, hace el
+  `check` pedido y espera `POST /ota/apply`, que termina reiniciando en prueba como siempre.
+  `GET /ota` responde `"modo": "actualizacion"`.
+
+El pedido se borra al entrar en modo actualización: si algo falla y la placa se reinicia, vuelve
+a modo incubadora. Si el `check` falla, la versión ya estaba instalada o nadie pide `apply` en
+10 minutos, deja el motivo en `ota_resultado.json` (lo muestra `GET /ota` en modo incubadora,
+como `"estado": "error"`) y reinicia en modo incubadora.
+
+Los pasos de `modo_update.lua` corren cada uno en un callback de timer: encadenados desde el
+arranque (`init.lua` → `arranque` → `main.lua`) desbordaban los 8 KB de stack de la tarea de Lua.
+
+### Rutas
 
 | Ruta | Efecto |
 |---|---|

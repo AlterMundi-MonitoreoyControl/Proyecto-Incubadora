@@ -64,12 +64,17 @@ end
 
 -- GitHub simulado: url -> contenido. latest/download responde primero el cuerpo de la 302.
 local SERVIDOR, pedidos = {}, {}
+local sin_memoria = 0 -- cuántas veces más request() falla como en la placa sin memoria
 _G.http = {
     GET = "GET",
     createConnection = function(url)
         local c, cb = {}, {}
         function c:on(ev, fn) cb[ev] = fn end
         function c:request()
+            if sin_memoria > 0 then
+                sin_memoria = sin_memoria - 1
+                error("cannot create rtos task")
+            end
             pedidos[#pedidos + 1] = url
             tmr.create():alarm(10, 0, function()
                 local cuerpo = SERVIDOR[url]
@@ -134,7 +139,8 @@ describe("ota", function()
         dir = os.tmpname(); os.remove(dir); os.execute("mkdir -p " .. dir .. "/A " .. dir .. "/B")
         dir = dir .. "/"
         pendientes, SERVIDOR, pedidos, reinicios, errores, hitos, rutas = {}, {}, {}, 0, {}, {}, {}
-        package.loaded.arranque, package.loaded.ota = nil, nil
+        sin_memoria = 0
+        package.loaded.arranque, package.loaded.ota, package.loaded.ota_api = nil, nil, nil
         a = require("arranque")
         a.dir = dir
         ota = require("ota")
@@ -243,6 +249,29 @@ describe("ota", function()
         assert.are.equal(1, #errores)
     end)
 
+    it("apply: si falta memoria para empezar una descarga, reintenta y sigue", function()
+        publicar("v3", { ["main.lua"] = "main v3", ["incubator.lua"] = "incubadora v3",
+            ["ota.lua"] = release["ota.lua"] }, true)
+        ota.check(); correr()
+        sin_memoria = 2 -- falla dos veces y a la tercera hay memoria
+        assert.is_true(ota.apply()); correr()
+        assert.are.equal("restarting", ota.estado)
+        assert.are.equal(1, reinicios)
+    end)
+
+    it("apply: si nunca hay memoria para bajar, termina con error y no queda colgada", function()
+        publicar("v3", { ["main.lua"] = "main v3", ["incubator.lua"] = "incubadora v3",
+            ["ota.lua"] = release["ota.lua"] }, true)
+        ota.check(); correr()
+        sin_memoria = 100
+        ota.apply(); correr()
+        assert.are.equal("error", ota.estado)
+        assert.is_false(ota.ocupado)
+        assert.truthy(ota.error:find("cannot create rtos task", 1, true))
+        assert.is_nil(sjson.decode(leer("boot.json")).prueba)
+        assert.are.equal(0, reinicios)
+    end)
+
     it("apply: no se puede sin check ni durante una prueba", function()
         assert.is_false(ota.apply())
         publicar("v3", { ["main.lua"] = "main v3" }, true)
@@ -326,3 +355,81 @@ describe("ota", function()
         end
     end)
 end)
+
+describe("ota_api: modo incubadora y modo actualización", function()
+    local api, a
+    before_each(function()
+        dir = os.tmpname(); os.remove(dir); os.execute("mkdir -p " .. dir .. "/A " .. dir .. "/B")
+        dir = dir .. "/"
+        pendientes, reinicios, errores, hitos, rutas = {}, 0, {}, {}, {}
+        package.loaded.arranque, package.loaded.ota, package.loaded.ota_api = nil, nil, nil
+        a = require("arranque")
+        a.dir = dir
+        escribir("A/main.lua", "dofile('x')")
+        escribir("A/version.json", json.encode({ version = "v2" }))
+        a.guardar_estado({ activo = "A", ultimo = "ok" })
+        a.estado, a.copia, a.modo = a.leer_estado(), "A", "normal"
+        api = require("ota_api")
+        api.ESPERA_REINICIO = 10
+        api.init()
+    end)
+    after_each(function() os.execute("rm -rf " .. dir) end)
+
+    local function pedir(ruta, cuerpo)
+        return rutas[ruta]({ getbody = function() return cuerpo or "" end })
+    end
+
+    it("check guarda el pedido y reinicia en modo actualización", function()
+        local r = pedir("POST /ota/check", '{"version":"v3","url":"http://192.168.16.2:8080/"}')
+        assert.are.equal("202 Accepted", r.status)
+        assert.are.equal("restarting", sjson.decode(r.body).estado)
+        assert.are.same({ version = "v3", url = "http://192.168.16.2:8080" }, sjson.decode(leer("ota_pedido.json")))
+        assert.are.equal(0, reinicios) -- primero sale la respuesta
+        correr()
+        assert.are.equal(1, reinicios)
+        assert.is_true(hitos.ota_ok)
+    end)
+
+    it("durante una prueba no pasa a modo actualización", function()
+        a.modo = "prueba"
+        local r = pedir("POST /ota/check", '{"version":"v3"}')
+        assert.are.equal("409 Conflict", r.status)
+        assert.is_nil(leer("ota_pedido.json"))
+        correr()
+        assert.are.equal(0, reinicios)
+    end)
+
+    it("GET /ota muestra por qué no actualizó el modo actualización; un check nuevo lo borra", function()
+        escribir("ota_resultado.json", json.encode({ error = "http 404" }))
+        local info = sjson.decode(pedir("GET /ota").body)
+        assert.are.equal("error", info.estado)
+        assert.are.equal("http 404", info.error)
+        assert.are.equal("v2", info.instalada.version)
+        pedir("POST /ota/check", "{}")
+        assert.is_nil(leer("ota_resultado.json"))
+    end)
+
+    it("apply pide primero el check; rollback vuelve a la otra copia", function()
+        assert.are.equal("409 Conflict", pedir("POST /ota/apply", "{}").status)
+        assert.are.equal("409 Conflict", pedir("POST /ota/rollback").status) -- B vacía
+        escribir("B/main.lua", "dofile('x')")
+        assert.are.equal("202 Accepted", pedir("POST /ota/rollback").status)
+        correr()
+        assert.are.equal(1, reinicios)
+        assert.are.equal("B", sjson.decode(leer("boot.json")).activo)
+    end)
+
+    it("modo actualización: espera el apply y vuelve a modo incubadora si no llega o si falló", function()
+        local ota = { estado = "available", ocupado = false }
+        assert.is_nil(api.revisar_update(ota, 60000, 0))
+        assert.truthy(api.revisar_update(ota, api.MAX_UPDATE_MS, 0):find("10 minutos", 1, true))
+        ota.ocupado, ota.estado = true, "downloading"
+        assert.is_nil(api.revisar_update(ota, api.MAX_UPDATE_MS * 2, 0)) -- bajando: no se corta
+        ota.ocupado, ota.estado, ota.error = false, "error", "http 404"
+        assert.is_nil(api.revisar_update(ota, 1000, 1000)) -- deja leer el error a la app
+        assert.are.equal("http 404", api.revisar_update(ota, 1000, api.ESPERA_LECTURA))
+        ota.estado = "up_to_date"
+        assert.are.equal("", api.revisar_update(ota, 1000, api.ESPERA_LECTURA))
+    end)
+end)
+

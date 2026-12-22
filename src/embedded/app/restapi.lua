@@ -201,8 +201,9 @@ function restapi.init_module(incubator_object,configurator_object)
 	httpd.dynamic(httpd.POST, "/actuation", restapi.do_actuation)
 	-- alias por compatibilidad con versiones anteriores de la app
 	httpd.dynamic(httpd.POST, "/rotation", restapi.do_actuation)
-	-- actualización remota: /ota, /ota/check, /ota/apply, /ota/rollback
-	require("ota").init()
+	-- actualización remota: /ota, /ota/check, /ota/apply, /ota/rollback. En modo incubadora solo
+	-- la API liviana: ota.lua se carga en modo actualización (modo_update.lua)
+	require("ota_api").init()
 
 end
 

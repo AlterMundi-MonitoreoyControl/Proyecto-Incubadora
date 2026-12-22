@@ -4,6 +4,8 @@
 
 -------------------------------------------------------------------------------------
 -- Actualización remota de los .lua desde los releases de GitHub (doc/actualizacion-remota.md).
+-- Solo se carga en modo actualización (modo_update.lua): en modo incubadora no entra en memoria y
+-- la API la atiende ota_api.lua.
 --
 --   POST /ota/check     baja el manifiesto y compara el CRC32 de cada archivo con la copia activa
 --                       cuerpo opcional {"version":"v3"}: un release puntual (pre-release) en lugar
@@ -23,6 +25,8 @@ local ota = {
 	PAUSA         = 20,        -- ms entre pasos; menos de 10 ms es 0 ticks (FREERTOS_HZ=100) y la placa se reinicia
 	MAX_MANIFIESTO = 8 * 1024,
 	ESPERA_REINICIO = 1000,    -- ms: deja salir la respuesta HTTP antes de reiniciar
+	INTENTOS      = 3,         -- veces que se intenta empezar cada descarga si falta memoria
+	ESPERA_REINTENTO = 3000,   -- ms entre esos intentos
 
 	estado        = "idle",    -- idle checking available up_to_date downloading verifying restarting error
 	manifiesto    = nil,
@@ -90,6 +94,8 @@ local function en_serie(lista, fn, fin)
 	local i = 0
 	local function siguiente()
 		i = i + 1
+		-- lo leído del archivo anterior es basura: liberarlo antes de seguir
+		collectgarbage("collect")
 		if i > #lista then
 			return fin()
 		end
@@ -139,8 +145,12 @@ local function copiar(origen, destino)
 	return true
 end
 
--- baja url a un archivo (destino) o a memoria (destino nil, hasta max bytes); fin(ok, dato)
-function ota.bajar(url, destino, fin, max)
+-- baja url a un archivo (destino) o a memoria (destino nil, hasta max bytes); fin(ok, dato).
+-- Si no puede empezar la descarga (sin memoria para la tarea HTTP: "cannot create rtos task") lo
+-- reintenta INTENTOS veces y después llama a fin(false): sin esto la OTA quedaba "downloading"
+-- para siempre, porque ese error no lo ve nadie más.
+function ota.bajar(url, destino, fin, max, intento)
+	intento = intento or 1
 	local f
 	if destino then
 		f = io.open(ruta(destino), "wb")
@@ -149,6 +159,8 @@ function ota.bajar(url, destino, fin, max)
 		end
 	end
 	local partes, n = {}, 0
+	-- la tarea HTTP necesita un bloque continuo de ~4 KB: juntar antes lo que Lua dejó libre
+	collectgarbage("collect")
 	local c = http.createConnection(url, http.GET, { async = true, timeout = 20000 })
 	c:on("data", function(codigo, d)
 		if codigo ~= 200 then -- cuerpo de la redirección: no es el archivo
@@ -173,7 +185,19 @@ function ota.bajar(url, destino, fin, max)
 		fin(true, f and n or table.concat(partes))
 	end)
 	ota._conexion = c -- que el recolector no cierre la conexión a mitad de camino
-	c:request()
+	local ok, err = pcall(c.request, c)
+	if ok then return end
+	ota._conexion = nil
+	if f then f:close() end
+	collectgarbage("collect")
+	if intento < ota.INTENTOS then
+		print("[OTA] no se pudo empezar a bajar " .. url .. " (" .. tostring(err) .. "), reintento")
+		tmr.create():alarm(ota.ESPERA_REINTENTO, tmr.ALARM_SINGLE, function()
+			ota.bajar(url, destino, fin, max, intento + 1)
+		end)
+		return
+	end
+	fin(false, "no se pudo bajar " .. url .. ": " .. tostring(err))
 end
 
 local function fallar(mensaje)
@@ -329,7 +353,7 @@ function ota.info()
 	return {
 		estado     = ota.estado,
 		activo     = a.copia,
-		modo       = a.modo,
+		modo       = ota.modo or a.modo, -- "actualizacion" en modo_update.lua
 		sin_hardware = a.modo == "prueba" and a.sin_hardware or nil,
 		instalada  = a.version(a.copia),
 		anterior   = a.version(a.otra(a.copia)),
@@ -346,42 +370,9 @@ end
 -------------------------------------------------------------------------------------
 -- API
 -------------------------------------------------------------------------------------
-local function respuesta(ok, err)
-	if ok then
-		return { status = "202 Accepted", type = "application/json", body = sjson.encode(ota.info()) }
-	end
-	return { status = "409 Conflict", type = "application/json", body = sjson.encode({ error = err }) }
-end
-
--- cuerpo JSON del pedido; {} si no hay o no es válido
-local function leer_cuerpo(req)
-	local ok, cuerpo = pcall(function() return sjson.decode(req.getbody()) end)
-	return ok and type(cuerpo) == "table" and cuerpo or {}
-end
-
+-- rutas HTTP en ota_api.lua, compartidas con el modo incubadora
 function ota.init()
-	httpd.dynamic(httpd.GET, "/ota", function()
-		return { status = "200 OK", type = "application/json", body = sjson.encode(ota.info()) }
-	end)
-	httpd.dynamic(httpd.POST, "/ota/check", function(req)
-		local cuerpo = leer_cuerpo(req)
-		local version, origen = cuerpo.version, cuerpo.url
-		if type(version) ~= "string" or not version:match("^[%w_.%-]+$") then
-			version = nil
-		end
-		if origen ~= nil then
-			if type(origen) ~= "string" or not origen:match("^https?://[%w_.%-:]+[%w_.%-/]*$") then
-				return respuesta(false, "url inválida")
-			end
-			origen = origen:gsub("/$", "")
-		end
-		return respuesta(ota.check(version, origen))
-	end)
-	httpd.dynamic(httpd.POST, "/ota/apply", function(req)
-		return respuesta(ota.apply(leer_cuerpo(req).sin_hardware == true))
-	end)
-	httpd.dynamic(httpd.POST, "/ota/rollback", function() return respuesta(ota.rollback()) end)
-	log.milestone("ota_ok")
+	require("ota_api").registrar(ota)
 end
 
 return ota

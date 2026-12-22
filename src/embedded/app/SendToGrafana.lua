@@ -73,14 +73,14 @@ function send_data_grafana(temperature,humidity,pressure,INICIALES)
 				["Content-Type"] = "text/plain",
 				["Authorization"] = "Basic " .. M.token_grafana
 		}
-		http.post(M.url, {headers = headers}, data,
+		-- log.http_post no manda si el envío anterior no terminó o falta memoria
+		require('log').http_post("mediciones", M.url, headers, data,
 			function(code_return, _)
 				if (code_return ~= 204) then
 					log.warn("Fail to send data to grafana code returned : " .. code_return)
         else
           log.trace("Sending data to Grafana")
 				end
-                    
 		end) -- * post function end
 end -- * send_data_grafana end
 
