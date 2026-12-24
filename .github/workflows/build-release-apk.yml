@@ -46,6 +46,7 @@ jobs:
           plugin_gradle="$(find "$pub_cache/hosted" \
             -type f \
             -path '*/flutter_inappwebview_android-*/android/build.gradle' \
+            -not -path '*/example/*' \
             -print -quit 2>/dev/null || true)"
 
           if [ -z "$plugin_gradle" ]; then

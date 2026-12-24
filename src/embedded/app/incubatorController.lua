@@ -105,6 +105,7 @@ function temp_control(temperature, min_temp, max_temp)
     if resistor_on_counter == 200 then ---aprox 10 min
         if resistor_on_temp +tolerance  <  smooth_temp then
             log.trace("[T] temperature is increasing properly !!!!!")
+            log.milestone("temperatura_ok")
             low_derivative_count = 0  -- Reset the counter if temperature is increasing
         else
             log.warn("[T] temperature too low: " .. smooth_temp)
@@ -142,6 +143,8 @@ function temp_control(temperature, min_temp, max_temp)
     elseif temperature >= max_temp then
         incubator.heater(false)
         log.trace("[T] turn resistor off")
+    else
+        log.milestone("temperatura_ok")
     end -- end if
 end     -- end function
 
@@ -258,6 +261,7 @@ function stop_rot()
     incubator.rotation_switch(false)
     if incubator.rotation_activated == true then
         log.trace("[R] rotation working :)")
+        log.milestone("rotacion_ok")
     else
         log.addError("rotation","[R] rotation error ----- sensors not activated after rotation")
         incubator.rotation_enabled = false
@@ -372,6 +376,10 @@ end
 ------------------------------------------------------------------------------------
 function rotate()
     log.trace("[R] rotation-------------------------------")
+    if not incubator.rotation_configured then
+        log.trace("[R] rotation disabled by config")
+        return
+    end
     if incubator.rotation_enabled then
         --will be activated when switch goes down
         incubator.rotation_activated = false
@@ -456,6 +464,10 @@ rotation:register(incubator.rotation_period, tmr.ALARM_AUTO, rotate)
 
 --timer que rota dos veces y luego hasta la mitad
 function rotateandgettimes()
+    -- el timer sigue vivo: si el usuario vuelve a habilitar la rotación, la calibración continúa
+    if not incubator.rotation_configured then
+        return
+    end
     controlervars.demora = node.uptime() / 1000000
     if (controlervars.downtime > 0 and controlervars.uptime == 0) then
         log.trace("[R] ----------primero downtime  ", controlervars.downtime)
@@ -517,6 +529,7 @@ rotateandgettimes_timer:start()
 
 
 apiserver.init_module(incubator, configurator)
+log.milestone("api_ok")
 incubator.enable_testing(false)
 
 ------------------------------------------------------------------------------------

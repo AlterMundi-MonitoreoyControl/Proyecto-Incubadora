@@ -36,7 +36,7 @@ function alerts.send_alert_to_grafana(message)
 			["Authorization"] = "Basic " .. token_grafana
 	}
 	
-	http.post(url, {headers = headers}, alert_string,
+	require('log').http_post("alertas", url, headers, alert_string,
 		function(code_return, data_return)
 			if (code_return ~= 204) then
 				log.warn("Fail to send Alert to Grafana code return: " .. code_return)

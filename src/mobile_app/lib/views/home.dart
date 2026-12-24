@@ -9,6 +9,7 @@ import 'package:incubapp_lite/views/counter_home.dart';
 import 'package:incubapp_lite/views/graf_home.dart';
 import 'package:incubapp_lite/models/config_model.dart';
 import 'package:incubapp_lite/views/rotation_home.dart';
+import 'package:incubapp_lite/views/firmware_home.dart';
 
 
 class Home extends StatefulWidget {
@@ -105,6 +106,15 @@ class _HomeState extends State<Home> {
                       ),
                     ),
                     child: const Text('Reintentar'),
+                  ),
+                  const SizedBox(height: 20),
+                  // descargar firmware al teléfono no necesita la incubadora
+                  TextButton.icon(
+                    onPressed: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const FirmwareScreen())),
+                    style: TextButton.styleFrom(foregroundColor: Colors.white),
+                    icon: const Icon(Icons.system_update),
+                    label: const Text('Descargar firmware al teléfono'),
                   ),
                 ],
               )
@@ -490,9 +500,32 @@ class _HomeState extends State<Home> {
                   ],
                 ),
               ),
+              SwitchListTile(
+                title: const Text('ROTACIÓN HABILITADA'),
+                subtitle: const Text(
+                    'Desactivar si la incubadora no tiene volteo'),
+                value: _configModel?.rotationEnabled ?? true,
+                onChanged: (bool enabled) async {
+                  setState(() {
+                    _configModel?.rotationEnabled = enabled;
+                  });
+                  await ApiService()
+                      .updateConfig({'rotation_enabled': enabled});
+                  // relee la config para mostrar lo que realmente quedó en la placa
+                  await _getData();
+                },
+              ),
               ListTile(
                 title: Text('HASH NOTIFY'),
                 subtitle: Text('${_configModel?.hash ?? 0}')
+              ),
+              ListTile(
+                leading: const Icon(Icons.system_update),
+                title: const Text('FIRMWARE'),
+                subtitle: const Text('Versión instalada y actualizaciones'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const FirmwareScreen())),
               ),
           ],
         ),

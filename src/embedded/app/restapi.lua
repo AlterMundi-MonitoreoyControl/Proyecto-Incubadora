@@ -80,7 +80,8 @@ function restapi.actual_ht(a_temperature, a_humidity, a_pressure)
 		a_humidity = string.format("%.2f", a_humidity),
 		a_pressure = string.format("%.2f", a_pressure),
 		wifi_status = configurator.WiFi.online == 1 and "connected" or "disconnected",
-		rotation = restapi.incubator.rotation_enabled 
+		rotation = restapi.incubator.rotation_enabled,
+		rotation_configured = restapi.incubator.rotation_configured
 	}
 	
 	local body_json = sjson.encode(body_data)
@@ -176,7 +177,9 @@ function restapi.init_module(incubator_object,configurator_object)
 	print("starting server .. fyi maxtemp " .. restapi.incubator.max_temp)
 	httpd.start({
 		webroot = "web",
-		auto_index = httpd.INDEX_ALL
+		auto_index = httpd.INDEX_ALL,
+		-- por defecto son 20, contando las de archivos estáticos: las que no entran dan 404 sin avisar
+		max_handlers = 32
 	})
 
 	local function config_get_handler(req)
@@ -198,6 +201,9 @@ function restapi.init_module(incubator_object,configurator_object)
 	httpd.dynamic(httpd.POST, "/actuation", restapi.do_actuation)
 	-- alias por compatibilidad con versiones anteriores de la app
 	httpd.dynamic(httpd.POST, "/rotation", restapi.do_actuation)
+	-- actualización remota: /ota, /ota/check, /ota/apply, /ota/rollback. En modo incubadora solo
+	-- la API liviana: ota.lua se carga en modo actualización (modo_update.lua)
+	require("ota_api").init()
 
 end
 

@@ -4,6 +4,28 @@
 
 package.path = package.path .. ";../app/?.lua" .. ";../libs/?.lua"
 
+-- Módulo de NodeMCU simulado: lo definido en `explicito` se usa tal cual; cualquier otro campo
+-- (constantes, funciones, objetos como los timers) devuelve un objeto que acepta cualquier
+-- llamada o acceso. Así cargar el firmware no se rompe cada vez que usa una función nueva.
+local function permisivo()
+    local o = {}
+    setmetatable(o, {
+        __index = function() return o end,
+        __call = function() return o end,
+    })
+    return o
+end
+
+local function simulado(explicito)
+    return setmetatable(explicito or {}, {
+        __index = function(t, k)
+            local v = permisivo()
+            rawset(t, k, v)
+            return v
+        end
+    })
+end
+
 _G.node =
 {
     uptime = function()
@@ -14,10 +36,22 @@ _G.node =
     end
 }
 
+local json = require("dkjson")
 _G.sjson = {
-    decode = function()
-        return {}
+    encode = function(t) return json.encode(t) end,
+    decode = function(s)
+        local obj, _, err = json.decode(s)
+        if err then error(err) end
+        return obj
     end
+}
+
+_G.wifi = {
+    sta = {
+        getmac = function()
+            return "aa:bb:cc:dd:ee:ff"
+        end
+    }
 }
 
 _G.http = {
@@ -26,6 +60,7 @@ _G.http = {
     end
 }
 _G.gpio = {
+    read = function() return 0 end,
     config = function(arg)
         print(arg)
     end,
@@ -84,6 +119,12 @@ _G.tmr = {
     end
 }
 
+-- lo que el firmware usa y no está definido arriba lo completa simulado()
+for _, m in ipairs({ "node", "wifi", "gpio", "i2c", "httpd", "http", "tmr", "sjson" }) do
+    _G[m] = simulado(_G[m])
+end
+_G.wifi.sta = simulado(_G.wifi.sta)
+_G.tmr.create = function() return permisivo() end
 
 --test samples acording to "tescaes humedad ods"
 timesamples = { 0, 120, 1140, 1320, 2460, 2520, 2580, 2640, 2700, 2760, 2820, 3420, 3960, 4140, 4260, 5220, 5340, 5400, 5460 }
@@ -93,10 +134,20 @@ hum_status = { true, true, false, false, true, true, true, true, false, false, t
 _G.time = {
     get = function()
         return 1676515676854775806
-    end
+    end,
+    -- log.lua lo usa al cargar el firmware, antes de que el test ponga log.x86
+    getlocal = function()
+        return { year = 2026, mon = 1, day = 1, hour = 0, min = 0, sec = 0, dst = 0 }
+    end,
+    ntpenabled = function() return true end,
 }
 require("SendToGrafana")
+-- config.json en un archivo temporal, no en la carpeta de tests
+local config_tmp = os.tmpname()
+os.remove(config_tmp)
+require("configurator").path = config_tmp
 require("incubatorController")
+os.remove(config_tmp)
 
 log.x86 = true
 
