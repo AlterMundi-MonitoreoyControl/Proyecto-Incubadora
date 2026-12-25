@@ -315,7 +315,7 @@ end
 log.usecolor = true
 log.outfile = nil
 log.grafana = true
-log.level = "trace"
+log.level = "warn"
 log.x86 = false
 log.ntfy_enabled = true -- Enable sending notifications through ntfy
 --hardcoded url to make sure it is unique
