@@ -98,43 +98,43 @@ local response_data = {
 	error_message = err
 }
 
+-- respuesta del último escaneo, ya en JSON para ocupar menos memoria
+local MAX_REDES = 20
+local scan_json = '{"message":"error"}'
+
 function restapi.scan_callback(err, arr)
 	restapi.scan_in_progress = false
 
 	if err then
-			response_data = {
-			message = "error",
-			error_message = err
-			}
-	else
-			local networks = {}
-			for i, ap in ipairs(arr) do
-					local network_info = {
-							ssid = ap.ssid,
-							rssi = ap.rssi
-					}
-					table.insert(networks, network_info)
-			end
-			response_data = {
-					message = "success",
-					networks = networks
-			}
+		scan_json = sjson.encode({ message = "error", error_message = tostring(err) })
+		return
 	end
+	-- las de mejor señal, sin repetir nombre
+	table.sort(arr, function(a, b) return a.rssi > b.rssi end)
+	local networks, vistas = {}, {}
+	for _, ap in ipairs(arr) do
+		if #networks >= MAX_REDES then break end
+		if ap.ssid and ap.ssid ~= "" and not vistas[ap.ssid] then
+			vistas[ap.ssid] = true
+			networks[#networks + 1] = { ssid = ap.ssid, rssi = ap.rssi }
+		end
+	end
+	scan_json = sjson.encode({ message = "success", networks = networks })
 end
-	
+
 function restapi.wifi_scan_get(req)
 	if not restapi.scan_in_progress then
 		restapi.scan_in_progress = true
 		wifi.sta.scan({ hidden = 1 }, restapi.scan_callback)
 	end
-	
-	local response_json = sjson.encode(response_data)
+
 	return {
 		status = "200 OK",
 		type = "application/json",
-		body = response_json
+		body = scan_json
 	}
 end
+
 function restapi.do_actuation(req)
 	local can_proceed, error_message = restapi.forced_delay()
     if not can_proceed then

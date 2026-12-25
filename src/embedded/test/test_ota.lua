@@ -64,6 +64,7 @@ end
 
 -- GitHub simulado: url -> contenido. latest/download responde primero el cuerpo de la 302.
 local SERVIDOR, pedidos = {}, {}
+local cortadas = 0 -- cuántas descargas de .lua más llegan a la mitad, con 200
 local sin_memoria = 0 -- cuántas veces más request() falla como en la placa sin memoria
 _G.http = {
     GET = "GET",
@@ -80,6 +81,10 @@ _G.http = {
                 local cuerpo = SERVIDOR[url]
                 if url:find("/latest/", 1, true) then cb.data(302, "<html>redirect</html>") end
                 if not cuerpo then return cb.complete(404) end
+                if cortadas > 0 and url:find("%.lua$") then
+                    cortadas = cortadas - 1
+                    cuerpo = cuerpo:sub(1, math.floor(#cuerpo / 2))
+                end
                 for i = 1, #cuerpo, 512 do cb.data(200, cuerpo:sub(i, i + 511)) end
                 cb.complete(200)
             end)
@@ -268,6 +273,29 @@ describe("ota", function()
         assert.are.equal("error", ota.estado)
         assert.is_false(ota.ocupado)
         assert.truthy(ota.error:find("cannot create rtos task", 1, true))
+        assert.is_nil(sjson.decode(leer("boot.json")).prueba)
+        assert.are.equal(0, reinicios)
+    end)
+
+    it("apply: si una descarga llega cortada, la vuelve a pedir", function()
+        publicar("v3", { ["main.lua"] = "main v3", ["ota.lua"] = release["ota.lua"] }, true)
+        ota.check(); correr()
+        cortadas = 2
+        assert.is_true(ota.apply()); correr()
+        assert.are.equal("restarting", ota.estado)
+        assert.are.equal("main v3", leer("B/main.lua"))
+        assert.are.equal(1, reinicios)
+    end)
+
+    it("apply: si siempre llega cortada, termina con error y no marca la prueba", function()
+        publicar("v3", { ["main.lua"] = "main v3", ["ota.lua"] = release["ota.lua"] }, true)
+        ota.check(); correr()
+        cortadas = 100
+        ota.apply(); correr()
+        cortadas = 0
+        assert.are.equal("error", ota.estado)
+        assert.is_false(ota.ocupado)
+        assert.truthy(ota.error:find("descarga incompleta", 1, true))
         assert.is_nil(sjson.decode(leer("boot.json")).prueba)
         assert.are.equal(0, reinicios)
     end)

@@ -149,7 +149,8 @@ end
 -- Si no puede empezar la descarga (sin memoria para la tarea HTTP: "cannot create rtos task") lo
 -- reintenta INTENTOS veces y después llama a fin(false): sin esto la OTA quedaba "downloading"
 -- para siempre, porque ese error no lo ve nadie más.
-function ota.bajar(url, destino, fin, max, intento)
+-- esperado: tamaño del archivo; una descarga cortada también informa 200.
+function ota.bajar(url, destino, fin, max, intento, esperado)
 	intento = intento or 1
 	local f
 	if destino then
@@ -182,6 +183,16 @@ function ota.bajar(url, destino, fin, max, intento)
 		if not f and n > max then
 			return fin(false, "respuesta demasiado grande: " .. url)
 		end
+		if esperado and n ~= esperado then
+			if intento >= ota.INTENTOS then
+				return fin(false, "descarga incompleta (" .. n .. "/" .. esperado .. ") " .. url)
+			end
+			print("[OTA] descarga incompleta (" .. n .. "/" .. esperado .. ") " .. url .. ", reintento")
+			tmr.create():alarm(ota.ESPERA_REINTENTO, tmr.ALARM_SINGLE, function()
+				ota.bajar(url, destino, fin, max, intento + 1, esperado)
+			end)
+			return
+		end
 		fin(true, f and n or table.concat(partes))
 	end)
 	ota._conexion = c -- que el recolector no cierre la conexión a mitad de camino
@@ -193,7 +204,7 @@ function ota.bajar(url, destino, fin, max, intento)
 	if intento < ota.INTENTOS then
 		print("[OTA] no se pudo empezar a bajar " .. url .. " (" .. tostring(err) .. "), reintento")
 		tmr.create():alarm(ota.ESPERA_REINTENTO, tmr.ALARM_SINGLE, function()
-			ota.bajar(url, destino, fin, max, intento + 1)
+			ota.bajar(url, destino, fin, max, intento + 1, esperado)
 		end)
 		return
 	end
@@ -298,7 +309,7 @@ function ota.apply(sin_hardware)
 		ota.bajar(ota.origen .. "/download/" .. m.version .. "/" .. archivo.name, nuevo, function(ok, err)
 			if not ok then return fallar(err) end
 			siguiente()
-		end)
+		end, nil, nil, archivo.size)
 	end, function()
 		ota.estado, hechos = "verifying", 0
 		en_serie(m.files, function(archivo, siguiente)
